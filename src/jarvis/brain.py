@@ -12,8 +12,65 @@ from .ai.structures import (
     AnalysisResult,
     AnalysisBatch,
 )
+import re
+from .datatypes import DataTypeManager
 from .plan_store import PlanStore
 IntegrationHandler = Callable[[dict], str]
+def _handle_account_command(command: str):
+    command = command.strip()
+    # Crear cuenta
+    match = re.fullmatch(r"crear cuenta\s+(.+)", command)
+    if match:
+        name = match.group(1).strip()
+        if not name:
+            return "Debes indicar un nombre para la cuenta."
+        with DataTypeManager() as manager:
+            account_id = manager.create_account(name)
+        return f"Cuenta '{name}' creada con ID {account_id}."
+    # Renombrar cuenta
+    if command.startswith("renombrar cuenta"):
+        match = re.fullmatch(
+            r"renombrar cuenta\s+(\d+)\s+(.+)",
+            command,
+        )
+        if not match:
+            return "Formato: renombrar cuenta <ID> <nombre>"
+        account_id = int(match.group(1))
+        name = match.group(2).strip()
+        with DataTypeManager() as manager:
+            manager.rename_account(account_id, name)
+        return f"Cuenta {account_id} renombrada a '{name}'."
+    # Establecer cuenta predeterminada
+    match = re.fullmatch(
+        r"cuenta predeterminada\s+(\d+)",
+        command,
+    )
+    if match:
+        account_id = int(match.group(1))
+        with DataTypeManager() as manager:
+            manager.set_default_account(account_id)
+        return f"La cuenta {account_id} es ahora la predeterminada."
+    return None
+def _switch_account(command: str) -> str | None:
+    """Cambia la cuenta activa de JARVIS."""
+    global _ACTIVE_ACCOUNT_ID
+    match = re.fullmatch(
+        r"(?:usar cuenta|cambiar cuenta)\s+(.+)",
+        command.strip(),
+        re.IGNORECASE,
+    )
+    if not match:
+        return None
+    account_name = match.group(1).strip()
+    try:
+        with DataTypeManager() as manager:
+            account_id = manager.get_account_id_by_name(account_name)
+        if account_id is None:
+            return f"No existe una cuenta llamada '{account_name}'."
+        _ACTIVE_ACCOUNT_ID = account_id
+        return f"Cuenta activa cambiada a '{account_name}'."
+    except (ValueError, RuntimeError) as error:
+        return str(error)
 def _begin_group_selection(start: int, stop: int) -> str:
     """Solicita el grupo donde se ejecutarán las acciones autorizadas."""
     global _PENDING_GROUP_SELECTION
@@ -115,12 +172,18 @@ def _clear(parameters: dict | None = None) -> str:
     return "Terminal limpiada."
 def _save_memory(key: str, value: str) -> str:
     """Guarda información en la memoria persistente."""
-    with memory.MemoryStore(memory.DATABASE_PATH) as store:
+    with memory.MemoryStore(
+        memory.DATABASE_PATH,
+        account_id=_ACTIVE_ACCOUNT_ID,
+    ) as store:
         store.remember(key, value)
     return f"He guardado: {key}."
 def _get_memory(key: str) -> str:
     """Recupera información de la memoria persistente."""
-    with memory.MemoryStore(memory.DATABASE_PATH) as store:
+    with memory.MemoryStore(
+        memory.DATABASE_PATH,
+        account_id=_ACTIVE_ACCOUNT_ID,
+    ) as store:
         result = store.recall(key)
     if result is None:
         return "No encuentro esa información en mi memoria."
@@ -227,6 +290,7 @@ _PENDING_PLAN: ActionPlan | None = None
 _PENDING_GROUP_SELECTION: dict | None = None
 _PENDING_INTEGRATION: dict | None = None
 _PENDING_ACTION_INDEX = 0
+_ACTIVE_ACCOUNT_ID = None
 # Operaciones pendientes relacionadas con los planes guardados.
 _PENDING_OPERATION: dict | None = None
 def _sync_integrations() -> None:
@@ -261,6 +325,38 @@ def _has_understood_instruction(
         else [analysis]
     )
     return any(result.understood for result in results)
+def _format_notifications(notifications) -> str:
+    """Agrupa las notificaciones por grupo y construye sus informes."""
+    if not notifications:
+        return ""
+    groups = {}
+    for notification in notifications:
+        try:
+            group = _BACKGROUND_TASKS.get_group(notification.group_id)
+            group_name = group.name
+        except (KeyError, ValueError):
+            group_name = notification.group_id
+        groups.setdefault(group_name, []).append(notification)
+    lines = []
+    for group_name, group_notifications in groups.items():
+        lines.append(f"[informe de notificacion: {group_name}]")
+        for notification in group_notifications:
+            lines.append(
+                f"{notification.name}: {notification.status.value.upper()}"
+            )
+            if notification.status.value == "completed":
+                lines.append(f"Respuesta: {notification.result}")
+            elif notification.status.value == "failed":
+                lines.append(f"Error: {notification.error}")
+        lines.append("")
+    return "\n".join(lines).strip()
+def _append_notification_report(response: str) -> str:
+    """Añade las notificaciones pendientes al final de una respuesta."""
+    notifications = _BACKGROUND_TASKS.get_notifications()
+    report = _format_notifications(notifications)
+    if not report:
+        return response
+    return f"{response}\n\n{report}" if response else report
 def _requires_confirmation(
     analysis: AnalysisResult | AnalysisBatch,
 ) -> bool:
@@ -791,7 +887,7 @@ def _handle_background_command(command: str) -> str | None:
             return "Tarea cancelada."
         return "No se pudo cancelar. Puede que ya haya comenzado o no exista."
     return None
-def process_command(command: str) -> str:        
+def _process_command(command: str) -> str:
     """Analiza, razona y procesa una instrucción recibida por JARVIS."""
     global _PENDING_PLAN, _PENDING_ACTION_INDEX
     global _PENDING_OPERATION, _PENDING_INTEGRATION
@@ -815,6 +911,12 @@ def process_command(command: str) -> str:
     if not command:
         return "No he recibido ninguna instrucción."
     normalized = command.casefold()
+    account_response = _handle_account_command(command)
+    if account_response is not None:
+        return account_response
+    account_response = _switch_account(command)
+    if account_response is not None:
+        return account_response
     # Comandos de administración de tareas en segundo plano.
     background_response = _handle_background_command(command)
     if background_response is not None:
@@ -854,19 +956,15 @@ def process_command(command: str) -> str:
     )
     try:
         analysis, plan = _AI_CORE.process_input(input_data)
-        # Comprobar si alguna instrucción fue comprendida.
         if not _has_understood_instruction(analysis):
             return "Todavía no tengo una función para realizar esa tarea."
-        # Completar por consola los parámetros obligatorios ausentes.
         pending_response = _start_pending_integration(analysis)
         if pending_response is not None:
             return pending_response
-        # Determinar si el plan necesita autorización.
         if not _requires_confirmation(analysis):
             plan.requires_confirmation = False
         if not plan.actions:
             return plan.reason or "No pude generar un plan de ejecución."
-        # Las acciones que requieren autorización quedan pendientes.
         if plan.requires_confirmation:
             _PENDING_PLAN = plan
             _PENDING_ACTION_INDEX = 0
@@ -883,6 +981,10 @@ def process_command(command: str) -> str:
         _PENDING_ACTION_INDEX = 0
         _PENDING_OPERATION = None
         return "Ha ocurrido un error al procesar la instrucción."
+def process_command(command: str) -> str:
+    """Procesa un mensaje y adjunta las notificaciones disponibles."""
+    response = _process_command(command)
+    return _append_notification_report(response)
 def _format_action_plan(plan: ActionPlan) -> str:
     """Presenta las acciones y sus parámetros."""
     lines = [

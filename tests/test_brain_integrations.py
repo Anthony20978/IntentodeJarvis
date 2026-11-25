@@ -86,5 +86,46 @@ class TestBrainClear(unittest.TestCase):
         self.assertFalse(
             brain._requires_confirmation(result)
         )
+class TestBrainAccountCommands(unittest.TestCase):
+    @patch("jarvis.brain.DataTypeManager")
+    def test_create_account(self, mock_manager):
+        manager = mock_manager.return_value.__enter__.return_value
+        manager.create_account.return_value = 5
+        result = brain._handle_account_command(
+            "crear cuenta Personal"
+        )
+        manager.create_account.assert_called_once_with("Personal")
+        self.assertEqual(result, "Cuenta 'Personal' creada con ID 5.")
+    @patch("jarvis.brain.DataTypeManager")
+    def test_rename_account(self, mock_manager):
+        manager = mock_manager.return_value.__enter__.return_value
+        result = brain._handle_account_command(
+            "renombrar cuenta 2 Trabajo"
+        )
+        manager.rename_account.assert_called_once_with(2, "Trabajo")
+        self.assertEqual(result, "Cuenta 2 renombrada a 'Trabajo'.")
+    @patch("jarvis.brain.DataTypeManager")
+    def test_set_default_account(self, mock_manager):
+        manager = mock_manager.return_value.__enter__.return_value
+        result = brain._handle_account_command(
+            "cuenta predeterminada 2"
+        )
+        manager.set_default_account.assert_called_once_with(2)
+        self.assertEqual(
+            result,
+            "La cuenta 2 es ahora la predeterminada."
+        )
+    def test_invalid_rename_format(self):
+        result = brain._handle_account_command(
+            "renombrar cuenta dos Trabajo"
+        )
+        self.assertEqual(
+            result,
+            "Formato: renombrar cuenta <ID> <nombre>"
+        )
+    def test_unrelated_command_returns_none(self):
+        self.assertIsNone(
+            brain._handle_account_command("hola JARVIS")
+        )
 if __name__ == "__main__":
     unittest.main()

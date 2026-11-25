@@ -1,3 +1,6 @@
+import sys
+sys.dont_write_bytecode = True
+PYTHONDONTWRITEBYTECODE=1
 from .config import VERSION
 from .memory import initialize_memory
 from .brain import (
@@ -16,6 +19,7 @@ def _show_background_notifications() -> None:
                 f"\nJARVIS: La tarea '{notification.name}' "
                 "ha terminado correctamente."
             )
+            print(f"Resultado: {notification.result}")
         elif status == "failed":
             print(
                 f"\nJARVIS: La tarea '{notification.name}' "

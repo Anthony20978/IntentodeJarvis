@@ -2,205 +2,191 @@ import sqlite3
 from contextlib import closing
 from datetime import datetime, timezone
 from pathlib import Path
-from .config import DATA_DIR,DATABASE_PATH
+from .config import DATABASE_PATH
+from .datatypes import DataTypeManager
 # Base de datos utilizada por versiones anteriores.
 LEGACY_DATABASE_PATH = (
     Path(__file__).resolve().parents[2] / "data" / "jarvis.db"
 )
 class MemoryStore:
-    """Gestiona la memoria persistente de JARVIS."""
-    def __init__(self, db_path: str | Path | None = None):
+    """Gestiona la memoria persistente de JARVIS por cuenta."""
+    TYPE_NAME = "Memory"
+    def __init__(
+        self,
+        db_path: str | Path | None = None,
+        account_id: int | None = None,
+    ):
         self.db_path = Path(db_path or DATABASE_PATH)
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
-        self._connection = sqlite3.connect(self.db_path)
-        self._connection.row_factory = sqlite3.Row
+        self._types = DataTypeManager(
+            db_path=self.db_path,
+            account_id=account_id,
+        )
         try:
-            self._initialize_database()
+            self._ensure_memory_type()
+            # Los datos antiguos no tienen cuenta asociada.
+            # Por eso se importan solo al usar la cuenta predeterminada.            
+            if account_id is None:
+                self._migrate_legacy_data()
         except Exception:
             self.close()
             raise
-    def _initialize_database(self) -> None:
-        """Crea la estructura y recupera datos antiguos."""
-        with self._connection:
-            self._connection.execute("""
-                CREATE TABLE IF NOT EXISTS memories (
-                    id INTEGER PRIMARY KEY AUTOINCREMENT,
-                    key TEXT NOT NULL UNIQUE,
-                    value TEXT NOT NULL,
-                    created_at TEXT NOT NULL,
-                    updated_at TEXT NOT NULL
-                )
-            """)
-            self._connection.execute("""
-                CREATE TABLE IF NOT EXISTS memory_migrations (
-                    source TEXT PRIMARY KEY,
-                    migrated_at TEXT NOT NULL
-                )
-            """)
-            self._migrate_legacy_table(self._connection)
-        if self.db_path.resolve() == Path(DATABASE_PATH).resolve():
-            self._migrate_legacy_database()
-    def _migrate_legacy_table(
-        self,
-        connection: sqlite3.Connection,
-    ) -> None:
-        """Importa registros de la antigua tabla 'memory'."""
-        migration_key = "legacy_table:memory"
-        if connection.execute(
-            "SELECT 1 FROM memory_migrations WHERE source = ?",
-            (migration_key,),
-        ).fetchone():
-            return
-        table = connection.execute("""
-            SELECT name
-            FROM sqlite_master
-            WHERE type = 'table' AND name = 'memory'
-        """).fetchone()
-        if table is None:
-            return
-        columns = {
-            row["name"]
-            for row in connection.execute(
-                "PRAGMA table_info(memory)"
-            ).fetchall()
-        }
-        if not {"key", "value"}.issubset(columns):
-            return
-        rows = connection.execute(
-            "SELECT key, value FROM memory"
-        ).fetchall()
-        now = datetime.now(timezone.utc).isoformat()
-        connection.executemany("""
-            INSERT OR IGNORE INTO memories
-                (key, value, created_at, updated_at)
-            VALUES (?, ?, ?, ?)
-        """, [
-            (row["key"], row["value"], now, now)
-            for row in rows
-        ])
-        connection.execute(
-            """
-            INSERT INTO memory_migrations (source, migrated_at)
-            VALUES (?, ?)
-            """,
-            (migration_key, now),
-        )
-    def _migrate_legacy_database(self) -> None:
-        """Importa recuerdos de la base de datos antigua."""
-        legacy_path = Path(LEGACY_DATABASE_PATH)
-        if not legacy_path.is_file():
-            return
-        if legacy_path.resolve() == self.db_path.resolve():
-            return
-        migration_key = f"legacy_database:{legacy_path.resolve()}"
-        if self._connection.execute(
-            "SELECT 1 FROM memory_migrations WHERE source = ?",
-            (migration_key,),
-        ).fetchone():
-            return
-        with closing(sqlite3.connect(legacy_path)) as legacy:
-            legacy.row_factory = sqlite3.Row
-            table = legacy.execute("""
-                SELECT name
-                FROM sqlite_master
-                WHERE type = 'table' AND name = 'memory'
-            """).fetchone()
-            if table is None:
-                return
-            columns = {
-                row["name"]
-                for row in legacy.execute(
-                    "PRAGMA table_info(memory)"
-                ).fetchall()
-            }
-            if not {"key", "value"}.issubset(columns):
-                return
-            rows = legacy.execute(
-                "SELECT key, value FROM memory"
-            ).fetchall()
-        now = datetime.now(timezone.utc).isoformat()
-        with self._connection:
-            self._connection.executemany("""
-                INSERT OR IGNORE INTO memories
-                    (key, value, created_at, updated_at)
-                VALUES (?, ?, ?, ?)
-            """, [
-                (row["key"], row["value"], now, now)
-                for row in rows
-            ])
-            self._connection.execute(
-                """
-                INSERT INTO memory_migrations (source, migrated_at)
-                VALUES (?, ?)
-                """,
-                (migration_key, now),
+    def _ensure_memory_type(self) -> None:
+        """Crea el tipo dinámico si todavía no existe."""
+        if self._types.get_type(self.TYPE_NAME) is None:
+            self._types.create_type(
+                self.TYPE_NAME,
+                {
+                    "key": "text",
+                    "value": "text",
+                    "created_at": "datetime",
+                    "updated_at": "datetime",
+                },
+                identifier="key",
             )
-    def _ensure_open(self) -> sqlite3.Connection:
-        """Comprueba que la conexión siga abierta."""
-        if self._connection is None:
+    def _migrate_legacy_data(self) -> None:
+        """Importa recuerdos de las tablas antiguas sin duplicarlos."""
+        now = datetime.now(timezone.utc).isoformat()
+        sources = (
+            (self.db_path, "memories"),
+            (self.db_path, "memory"),
+            (Path(LEGACY_DATABASE_PATH), "memory"),
+        )
+        for source_path, table_name in sources:
+            if not source_path.is_file():
+                continue
+            with closing(sqlite3.connect(source_path)) as connection: 
+                with connection:
+                    connection.row_factory = sqlite3.Row
+                    table = connection.execute(
+                        """
+                        SELECT name
+                        FROM sqlite_master
+                        WHERE type = 'table' AND name = ?
+                        """,
+                        (table_name,),
+                    ).fetchone()
+                    if table is None:
+                        continue
+                    columns = {
+                        row["name"]
+                        for row in connection.execute(
+                            f"PRAGMA table_info({table_name})"
+                        ).fetchall()
+                    }
+                    if not {"key", "value"}.issubset(columns):
+                        continue
+                    selected = ["key", "value"]
+                    if "created_at" in columns:
+                        selected.append("created_at")
+                    if "updated_at" in columns:
+                        selected.append("updated_at")
+                    rows = connection.execute(
+                        f"SELECT {', '.join(selected)} FROM {table_name}"
+                    ).fetchall()
+            for row in rows:
+                key = row["key"]
+                value = row["value"]
+                if not isinstance(key, str) or not key.strip():
+                    continue
+                if not isinstance(value, str) or not value.strip():
+                    continue
+                # No sobrescribe un recuerdo que ya exista en esta cuenta.
+                if self._types.get_object(self.TYPE_NAME, key) is not None:
+                    continue
+                self._types.create_object(
+                    self.TYPE_NAME,
+                    {
+                        "key": key,
+                        "value": value,
+                        "created_at": (
+                            row["created_at"]
+                            if "created_at" in row.keys() and row["created_at"]
+                            else now
+                        ),
+                        "updated_at": (
+                            row["updated_at"]
+                            if "updated_at" in row.keys() and row["updated_at"]
+                            else now
+                        ),
+                    },
+                )
+    def _ensure_open(self) -> DataTypeManager:
+        """Comprueba que el administrador siga disponible."""
+        if self._types is None:
             raise RuntimeError("La conexión de memoria está cerrada.")
-        return self._connection
+        return self._types
     def remember(self, key: str, value: str) -> None:
         """Guarda un recuerdo o actualiza uno existente."""
         self._validate(key, value)
+        types = self._ensure_open()
+        key = key.strip()
+        value = value.strip()
         now = datetime.now(timezone.utc).isoformat()
-        with self._ensure_open():
-            self._connection.execute("""
-                INSERT INTO memories
-                    (key, value, created_at, updated_at)
-                VALUES (?, ?, ?, ?)
-                ON CONFLICT(key) DO UPDATE SET
-                    value = excluded.value,
-                    updated_at = excluded.updated_at
-            """, (key.strip(), value.strip(), now, now))
+        existing = types.get_object(self.TYPE_NAME, key)
+        if existing is None:
+            types.create_object(
+                self.TYPE_NAME,
+                {
+                    "key": key,
+                    "value": value,
+                    "created_at": now,
+                    "updated_at": now,
+                },
+            )
+        else:
+            types.edit_object(
+                self.TYPE_NAME,
+                key,
+                {
+                    "value": value,
+                    "updated_at": now,
+                },
+            )
     def recall(self, key: str) -> str | None:
         """Recupera un recuerdo mediante su clave."""
         self._validate(key)
-        row = self._ensure_open().execute(
-            "SELECT value FROM memories WHERE key = ?",
-            (key.strip(),),
-        ).fetchone()
+        row = self._ensure_open().get_object(
+            self.TYPE_NAME,
+            key.strip(),
+        )
         return row["value"] if row else None
     def forget(self, key: str) -> bool:
         """Elimina un recuerdo mediante su clave."""
         self._validate(key)
-        with self._ensure_open():
-            cursor = self._connection.execute(
-                "DELETE FROM memories WHERE key = ?",
-                (key.strip(),),
-            )
-        return cursor.rowcount > 0
+        return self._ensure_open().delete_object(
+            self.TYPE_NAME,
+            key.strip(),
+        )
     def search(self, query: str) -> list[dict]:
         """Busca recuerdos por coincidencia de texto."""
         self._validate(query)
-        pattern = (
-            "%"
-            + query.strip()
-            .replace("\\", "\\\\")
-            .replace("%", "\\%")
-            .replace("_", "\\_")
-            + "%"
+        query = query.strip().casefold()
+        rows = self._ensure_open().get_objects(self.TYPE_NAME)
+        matches = [
+            row
+            for row in rows
+            if query in row["key"].casefold()
+            or query in row["value"].casefold()
+        ]
+        return sorted(
+            matches,
+            key=lambda row: row["updated_at"],
+            reverse=True,
         )
-        rows = self._ensure_open().execute("""
-            SELECT id, key, value, created_at, updated_at
-            FROM memories
-            WHERE key LIKE ? ESCAPE '\\'
-               OR value LIKE ? ESCAPE '\\'
-            ORDER BY updated_at DESC
-        """, (pattern, pattern)).fetchall()
-        return [dict(row) for row in rows]
     def get_all(self) -> list[dict]:
-        """Devuelve todos los recuerdos."""
-        rows = self._ensure_open().execute("""
-            SELECT id, key, value, created_at, updated_at
-            FROM memories
-            ORDER BY updated_at DESC
-        """).fetchall()
-        return [dict(row) for row in rows]
+        """Devuelve todos los recuerdos de la cuenta activa."""
+        rows = self._ensure_open().get_objects(self.TYPE_NAME)
+        return sorted(
+            rows,
+            key=lambda row: row["updated_at"],
+            reverse=True,
+        )
     def clear(self) -> None:
-        """Elimina todos los recuerdos."""
-        with self._ensure_open():
-            self._connection.execute("DELETE FROM memories")
+        """Elimina todos los recuerdos de la cuenta activa."""
+        types = self._ensure_open()
+        for row in types.get_objects(self.TYPE_NAME):
+            types.delete_object(self.TYPE_NAME, row["key"])
     @staticmethod
     def _validate(*values: str) -> None:
         """Valida los datos de entrada."""
@@ -210,16 +196,16 @@ class MemoryStore:
             if not value.strip():
                 raise ValueError("Los datos no pueden estar vacíos.")
     def close(self) -> None:
-        """Cierra la conexión con la base de datos."""
-        if self._connection is not None:
-            self._connection.close()
-            self._connection = None
+        """Cierra el administrador de tipos."""
+        if self._types is not None:
+            self._types.close()
+            self._types = None
     def __enter__(self):
         return self
     def __exit__(self, exc_type, exc_value, traceback):
         self.close()
 # Compatibilidad temporal con el código anterior.
-# Cada operación abre y cierra su propia conexión.
+# Cada operación abre y cierra su propio administrador.
 def initialize_memory() -> None:
     with MemoryStore(DATABASE_PATH):
         pass

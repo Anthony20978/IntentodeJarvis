@@ -5,7 +5,7 @@ parametro_segundos = IntegrationParameter(
     description="Duración del temporizador en segundos (entre 1 y 60)",
     type=int,
     flag="-s",
-    required=True,
+    required=False,
 )
 parametro_minutos = IntegrationParameter(
     name="minutos",
@@ -23,7 +23,7 @@ parametro_horas = IntegrationParameter(
 )
 parametro_nombre = IntegrationParameter(
     name="nombre",
-    description="Nombre opcional del temporizador",
+    description="Nombre opcional",
     type=str,
     flag="-n",
     required=False,
@@ -39,14 +39,14 @@ cronometro_integracion = IntegrationDefinition(
     name="cronometro",
     description="Inicia un cronómetro",
     version="1.0.0",
-    parameters=[],
+    parameters=[parametro_nombre],
     handler=iniciar_cronometro,
 )
 detener_cronometro_integracion = IntegrationDefinition(
     name="detener_cronometro",
     description="Detiene el cronómetro y muestra el tiempo transcurrido",
     version="1.0.0",
-    parameters=[],
+    parameters=[parametro_nombre],
     handler=detener_cronometro,
 )
 INTEGRATIONS = [

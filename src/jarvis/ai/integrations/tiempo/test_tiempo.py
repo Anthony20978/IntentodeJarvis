@@ -20,9 +20,9 @@ class TestTemporizador(unittest.TestCase):
             esperar_temporizador(1.5)
 class TestCronometro(unittest.TestCase):
     def setUp(self):
-        dev._inicio_cronometro = None
+        dev.cronometros.clear()
     def tearDown(self):
-        dev._inicio_cronometro = None
+        dev.cronometros.clear()
     @patch.object(dev.time, "monotonic", side_effect=[10.0, 12.5])
     def test_mide_tiempo_transcurrido(self, mock_clock):
         iniciar_medicion()

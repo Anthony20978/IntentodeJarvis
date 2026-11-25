@@ -3,6 +3,7 @@ import unittest
 from pathlib import Path
 from jarvis.ai.structures import Action, ActionPlan
 from jarvis.plan_store import PlanStore
+from jarvis.datatypes import DataTypeManager
 class TestPlanStore(unittest.TestCase):
     def setUp(self):
         self.temp_dir = tempfile.TemporaryDirectory()
@@ -100,5 +101,29 @@ class TestPlanStore(unittest.TestCase):
         self.store.close()
         with self.assertRaises(RuntimeError):
             self.store.get_plan("Mi plan")
+    def test_plans_are_isolated_between_accounts(self):
+        with DataTypeManager(self.database_path) as manager:
+            account_id = manager.create_account("personal")
+        other_store = PlanStore(
+            self.database_path,
+            account_id=account_id,
+        )
+        try:
+            self.store.save_plan("Mi plan", self.plan)
+            other_store.save_plan("Mi plan", self.plan)
+            self.assertIsNotNone(
+                self.store.get_plan("Mi plan")
+            )
+            self.assertIsNotNone(
+                other_store.get_plan("Mi plan")
+            )
+            self.assertEqual(len(self.store.list_plans()), 1)
+            self.assertEqual(len(other_store.list_plans()), 1)
+            self.assertNotEqual(
+                self.store.account_id,
+                other_store.account_id,
+            )
+        finally:
+            other_store.close()
 if __name__ == "__main__":
     unittest.main()

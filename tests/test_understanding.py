@@ -1,6 +1,6 @@
 import unittest
 from unittest.mock import Mock
-from datetime import datetime
+from datetime import datetime, timezone
 from jarvis.ai.understanding import analyze_input
 from jarvis.ai.structures import InputData, AnalysisResult, AnalysisBatch
 class TestUnderstanding(unittest.TestCase):
@@ -236,9 +236,59 @@ class TestUnderstanding(unittest.TestCase):
         ]
         for phrase in phrases:
             with self.subTest(phrase=phrase):
-                result = analyze_input(InputData(text=phrase))
+                result = analyze_input(
+                InputData(
+                    text=phrase,
+                    timestamp=datetime.now(timezone.utc),
+                    source="test"
+                )
+            )
                 self.assertEqual(result.intent, "clear")
                 self.assertTrue(result.understood)
                 self.assertEqual(result.confidence, 1.0)
+    def test_create_account_integration(self):
+        result = analyze_input(self.create_input("crear cuenta Mi cuenta"))
+        self.assertEqual(result.intent, "integration")
+        self.assertEqual(result.entities["integration"], "create_account")
+        self.assertEqual(result.entities["parameters"], {"name": "Mi cuenta"})
+        self.assertEqual(result.entities["missing_parameters"], [])
+        self.assertEqual(result.entities["errors"], [])
+        self.assertTrue(result.understood)
+    def test_rename_account_integration(self):
+        result = analyze_input(
+            self.create_input("renombrar cuenta 3 Mi cuenta nueva")
+        )
+        self.assertEqual(result.intent, "integration")
+        self.assertEqual(result.entities["integration"], "rename_account")
+        self.assertEqual(
+            result.entities["parameters"],
+            {"account_id": 3, "name": "Mi cuenta nueva"},
+        )
+    def test_set_default_account_integration(self):
+        result = analyze_input(
+            self.create_input("cuenta predeterminada 2")
+        )
+        self.assertEqual(result.intent, "integration")
+        self.assertEqual(
+            result.entities["integration"],
+            "set_default_account",
+        )
+        self.assertEqual(result.entities["parameters"], {"account_id": 2})
+    def test_account_integration_reports_missing_parameters(self):
+        result = analyze_input(self.create_input("renombrar cuenta"))
+        self.assertEqual(result.intent, "integration")
+        self.assertEqual(
+            result.entities["missing_parameters"],
+            ["account_id", "name"],
+        )
+    def test_account_integration_rejects_non_numeric_id(self):
+        result = analyze_input(
+            self.create_input("cuenta predeterminada principal")
+        )
+        self.assertEqual(result.intent, "integration")
+        self.assertEqual(
+            result.entities["errors"],
+            ["El ID de la cuenta debe ser un número."],
+        )
 if __name__ == "__main__":
     unittest.main()

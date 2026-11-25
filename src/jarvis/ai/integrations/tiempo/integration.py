@@ -12,7 +12,9 @@ def iniciar_temporizador(parameters: dict) -> str:
     return esperar_temporizador(segundos, nombre=nombre)
 def iniciar_cronometro(parameters: dict) -> str:
     """Inicia el cronómetro."""
-    return iniciar_medicion()
+    nombre = parameters.get("nombre","")
+    return iniciar_medicion(nombre)
 def detener_cronometro(parameters: dict) -> str:
     """Detiene el cronómetro y devuelve el tiempo transcurrido."""
-    return detener_medicion()
+    nombre = parameters.get("nombre","")
+    return detener_medicion(nombre)

@@ -1,7 +1,7 @@
 """Funciones auxiliares para temporizador y cronómetro."""
 import time
 MAX_SEGUNDOS = 24 * 60 * 60
-_inicio_cronometro = None
+cronometros = {}
 def esperar_temporizador(segundos: int, nombre: str = "") -> str:
     """Espera la duración indicada y devuelve un aviso al terminar."""
     if isinstance(segundos, bool) or not isinstance(segundos, int):
@@ -13,20 +13,21 @@ def esperar_temporizador(segundos: int, nombre: str = "") -> str:
     time.sleep(segundos)
     etiqueta = f" ({nombre.strip()})" if nombre.strip() else ""
     return f"Tiempo terminado{etiqueta}."
-def iniciar_medicion() -> str:
+def iniciar_medicion(nombre: str = "") -> str:
     """Comienza una medición usando el reloj monotónico."""
-    global _inicio_cronometro
-    if _inicio_cronometro is not None:
+    if not isinstance(nombre, str):
+        raise TypeError("El nombre debe ser texto.")
+    if nombre in cronometros:
         raise RuntimeError("El cronómetro ya está en marcha.")
-    _inicio_cronometro = time.monotonic()
+    cronometros[nombre] = time.monotonic()
     return "Cronómetro iniciado."
-def detener_medicion() -> str:
+def detener_medicion(nombre: str = "") -> str:
     """Finaliza la medición y devuelve el tiempo transcurrido."""
-    global _inicio_cronometro
-    if _inicio_cronometro is None:
+    if not isinstance(nombre, str):
+        raise TypeError("El nombre debe ser texto.")
+    if nombre not in cronometros:
         raise RuntimeError("No hay ningún cronómetro en marcha.")
-    transcurrido = time.monotonic() - _inicio_cronometro
-    _inicio_cronometro = None
+    transcurrido = time.monotonic() - cronometros.pop(nombre)
     horas, resto = divmod(int(transcurrido), 3600)
     minutos, segundos = divmod(resto, 60)
     centesimas = int((transcurrido - int(transcurrido)) * 100)
