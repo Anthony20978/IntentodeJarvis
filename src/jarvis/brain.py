@@ -50,6 +50,28 @@ def _handle_account_command(command: str):
         with DataTypeManager() as manager:
             manager.set_default_account(account_id)
         return f"La cuenta {account_id} es ahora la predeterminada."
+    if command.casefold() == "ver cuentas":
+        with DataTypeManager() as manager:
+            accounts = manager.list_accounts()
+        if not accounts:
+            return "No hay cuentas registradas."
+        lines = ["Cuentas registradas:"]
+        for account in accounts:
+            default = " (predeterminada)" if account["is_default"] else ""
+            lines.append(
+                f"- {account['name']} (ID: {account['id']}){default}"
+            )
+        return "\n".join(lines)
+    match = re.fullmatch(r"borrar cuenta\s+(\d+)", command)
+    if match:
+        account_id = int(match.group(1))
+
+        with DataTypeManager(
+            account_id=_ACTIVE_ACCOUNT_ID
+        ) as manager:
+            manager.delete_account(account_id)
+
+        return f"Cuenta {account_id} y sus datos fueron eliminados."
     return None
 def _switch_account(command: str) -> str | None:
     """Cambia la cuenta activa de JARVIS."""
@@ -210,8 +232,14 @@ def _show_help(parameters: dict) -> str:
         "Modifica sus trabajadores.\n"
         "- ver tareas <nombre o ID>: Muestra las tareas de un grupo.\n"
         "- cancelar tarea <task_id>: Cancela una tarea pendiente.\n"
-        "- G o Guardar: Guarda el plan pendiente."
-        "- clear: limpia la pantalla de la terminal"
+        "- G o Guardar: Guarda el plan pendiente.\n"
+        "- clear: limpia la pantalla de la terminal.\n"
+        "- crear cuenta [nombre]: crea una cuenta nueva y devuelve su ID.\n"
+        "- renombrar cuenta [id] [nuevo nombre]: cambia el nombre de una cuenta.\n"
+        "- cuenta predeterminada [id]: establece la cuenta con la que se inicia JARVIS.\n"
+        "- usar cuenta [nombre]: cambia la cuenta activa.\n"
+        "- ver cuentas: muestra las cuentas existentes con su nombre e ID.\n"
+        "-"
     )
 def _exit_jarvis(parameters: dict) -> str:
     """Responde a una solicitud de salida."""
@@ -241,7 +269,7 @@ def _see_copy(parameters: dict) -> str:
         "see_integrations",
         "clear"
     }
-    handlers = _INTEGRATIONS.get_handlers()
+    handlers = dict(sorted(_INTEGRATIONS.get_handlers().items()))
     integrations = [
         name for name in handlers
         if name not in builtin_commands
@@ -270,7 +298,7 @@ def _see_copy(parameters: dict) -> str:
                         f"    - {parameter.name} "
                         f"({parameter.type.__name__}, {required}): "
                         f"{parameter.description}"
-                        f"Bandera: {parameter.flag}"
+                        f" Bandera: {parameter.flag}"
                     )
             else:
                 lines.append("  Sin parámetros.")
@@ -386,7 +414,7 @@ def _requires_confirmation(
     )
 def _list_saved_plans() -> str:
     """Muestra los planes almacenados."""
-    with PlanStore() as store:
+    with PlanStore(account_id=_ACTIVE_ACCOUNT_ID) as store:
         plans = store.list_plans()
     if not plans:
         return "No hay planes guardados."
@@ -400,7 +428,7 @@ def _begin_edit_plan(name: str = "") -> str:
     if not name:
         _PENDING_OPERATION = {"type": "edit_select"}
         return "¿Qué plan deseas editar? Escribe su nombre."
-    with PlanStore() as store:
+    with PlanStore(account_id=_ACTIVE_ACCOUNT_ID) as store:
         plan = store.get_plan(name)
     if plan is None:
         return f"No existe un plan llamado '{name}'."
@@ -452,7 +480,7 @@ def _begin_delete_plan(name: str = "") -> str:
     if not name:
         _PENDING_OPERATION = {"type": "delete_select"}
         return "¿Qué plan deseas eliminar? Escribe su nombre."
-    with PlanStore() as store:
+    with PlanStore(account_id=_ACTIVE_ACCOUNT_ID) as store:
         deleted = store.delete_plan(name)
     if not deleted:
         return f"No existe un plan llamado '{name}'."
@@ -464,7 +492,7 @@ def _begin_execute_plan(name: str = "") -> str:
     if not name:
         _PENDING_OPERATION = {"type": "execute_select"}
         return "¿Qué plan deseas ejecutar? Escribe su nombre."
-    with PlanStore() as store:
+    with PlanStore(account_id=_ACTIVE_ACCOUNT_ID) as store:
         plan = store.get_plan(name)
     if plan is None:
         return f"No existe un plan llamado '{name}'."
@@ -536,7 +564,7 @@ def _add_action_to_plan(operation: dict, action_name: str) -> str:
         }
         return _prompt_edit_add_parameter(_PENDING_OPERATION)
     plan.actions.append(Action(action_name, parameters))
-    with PlanStore() as store:
+    with PlanStore(account_id=_ACTIVE_ACCOUNT_ID) as store:
         updated = store.update_plan(operation["name"], plan)
     if not updated:
         plan.actions.pop()
@@ -576,7 +604,7 @@ def _handle_plan_operation(command: str) -> str:
     operation_type = operation["type"]
     try:
         if operation_type == "save_name":
-            with PlanStore() as store:
+            with PlanStore(account_id=_ACTIVE_ACCOUNT_ID) as store:
                 store.save_plan(value, _PENDING_PLAN)
             _PENDING_OPERATION = None
             return f"Plan guardado como '{value}'."
@@ -612,7 +640,7 @@ def _handle_plan_operation(command: str) -> str:
                 if not 0 <= index < len(plan.actions):
                     return "El número de acción no es válido."
                 plan.actions.pop(index)
-                with PlanStore() as store:
+                with PlanStore(account_id=_ACTIVE_ACCOUNT_ID) as store:
                     updated = store.update_plan(operation["name"], plan)
                 if not updated:
                     return "No se pudo actualizar el plan."
@@ -660,7 +688,7 @@ def _handle_plan_operation(command: str) -> str:
                 pending["parameters"],
             )
             plan.actions.append(action)
-            with PlanStore() as store:
+            with PlanStore(account_id=_ACTIVE_ACCOUNT_ID) as store:
                 updated = store.update_plan(operation["name"], plan)
             if not updated:
                 plan.actions.pop()
@@ -684,7 +712,7 @@ def _handle_plan_operation(command: str) -> str:
                 value,
             )
             action.parameters[parameter_name] = new_value
-            with PlanStore() as store:
+            with PlanStore(account_id=_ACTIVE_ACCOUNT_ID) as store:
                 updated = store.update_plan(operation["name"], plan)
             _PENDING_OPERATION = None
             if not updated:

@@ -59,6 +59,76 @@ def _parse_integration_parameters(arguments: str, definition: IntegrationDefinit
             errors.append(str(error))
     missing = [p.name for p in definition.parameters if p.required and p.name not in parameters]
     return parameters, missing, errors
+def _analyze_account_command(text: str) -> AnalysisResult | None:
+    patterns = [
+        (
+            "create_account",
+            r"crear\s+cuenta(?:\s+(.+))?",
+            ["name"],
+        ),
+        (
+            "rename_account",
+            r"renombrar\s+cuenta(?:\s+(\S+))?(?:\s+(.+))?",
+            ["account_id", "name"],
+        ),
+        (
+            "set_default_account",
+            r"cuenta\s+predeterminada(?:\s+(\S+))?",
+            ["account_id"],
+        ),
+        (
+            "list_accounts",
+            r"ver\s+cuentas",
+            [],
+        ),
+    ]
+    for integration, pattern, parameter_names in patterns:
+        match = re.fullmatch(pattern, text.strip(), re.IGNORECASE)
+        if not match:
+            continue
+        parameters = {}
+        missing = []
+        errors = []
+        if integration == "create_account":
+            name = match.group(1)
+            if name:
+                parameters["name"] = name.strip()
+            else:
+                missing.append("name")
+        elif integration == "rename_account":
+            account_id, name = match.groups()
+            if not account_id:
+                missing.append("account_id")
+            else:
+                try:
+                    parameters["account_id"] = int(account_id)
+                except ValueError:
+                    errors.append("El ID de la cuenta debe ser un número.")
+            if name:
+                parameters["name"] = name.strip()
+            else:
+                missing.append("name")
+        elif integration == "set_default_account":
+            account_id = match.group(1)
+            if not account_id:
+                missing.append("account_id")
+            else:
+                try:
+                    parameters["account_id"] = int(account_id)
+                except ValueError:
+                    errors.append("El ID de la cuenta debe ser un número.")
+        return AnalysisResult(
+            intent="integration",
+            entities={
+                "integration": integration,
+                "parameters": parameters,
+                "missing_parameters": missing,
+                "errors": errors,
+            },
+            confidence=1.0,
+            understood=True,
+        )
+    return None
 def _analyze_single(data: InputData, context=None, available_integrations: Mapping[str, object] | None = None, integration_definitions: Mapping[str, IntegrationDefinition] | None = None) -> AnalysisResult:
     original_text = data.text.strip()
     normalized_text = normalize_text(original_text)
@@ -82,6 +152,9 @@ def _analyze_single(data: InputData, context=None, available_integrations: Mappi
         )
     if normalized_text == "see_integrations" or normalized_text == "ver_integraciones":
         return AnalysisResult(intent="integration", entities={"integration": "see_integrations"}, confidence=1.0, understood=True)
+    account_result = _analyze_account_command(original_text)
+    if account_result is not None:
+        return account_result
     remember = re.fullmatch(r"recuerda\s+(.+?)\s*:\s*(.+)", original_text, re.IGNORECASE | re.DOTALL)
     if remember:
         return AnalysisResult(intent="remember", entities={"key": remember.group(1).strip(), "value": remember.group(2).strip()}, confidence=1.0, understood=True)

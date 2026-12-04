@@ -60,6 +60,15 @@ Son las que se implementan dentro del codigo fuente de Jarvis, están planeadas 
 
 Son implementables en la carpeta integrations, están planeados para ser faciles de modificar y agregar, la forma de implementarles en el readme de la carpeta integrations.
 
+### Tipos de datos de integraciones
+
+Cada integración podrá registrar y administrar sus propios tipos de datos mediante `DataTypeManager`.
+
+- Los tipos se identificarán por cuenta, integración y nombre.
+- Dos integraciones podrán usar el mismo nombre sin entrar en conflicto.
+- Cada integración podrá renombrar sus tipos sin perder los datos almacenados.
+- Una integración no podrá modificar ni eliminar los tipos pertenecientes a otra.
+
 ## Memoria persistente
 
 La memoria inicial utiliza SQLite para almacenar información mediante una tabla con la siguiente estructura:
@@ -418,4 +427,4 @@ Feliz navidad y prospero año nuevo
 
 ---
 
-140444
+142362

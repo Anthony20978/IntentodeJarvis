@@ -14,7 +14,7 @@ class TestBrainPlans(unittest.TestCase):
         self.plan_store_patch = patch.object(
             brain,
             "PlanStore",
-            side_effect=lambda: RealPlanStore(self.database_path),
+            side_effect=lambda *args, **kwargs: RealPlanStore(self.database_path),
         )
         self.plan_store_patch.start()
         self.original_ai_core = brain._AI_CORE

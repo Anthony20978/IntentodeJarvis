@@ -8,6 +8,7 @@ from pathlib import Path
 from .config import DATABASE_PATH
 class DataTypeManager:
     """Gestiona tipos de datos dinámicos mediante tablas SQLite."""
+    DEFAULT_INTEGRATION = "core"
     ACCOUNT = ""
     FIELD_TYPES = {
         "text": "TEXT",
@@ -18,6 +19,12 @@ class DataTypeManager:
         "datetime": "TEXT",
         "json": "TEXT",
     }
+    @classmethod
+    def _normalize_integration(cls, integration: str | None) -> str:
+        if integration is None:
+            return cls.DEFAULT_INTEGRATION
+        cls._validate_identifier(integration)
+        return integration
     def __init__(
         self,
         db_path: str | Path | None = None,
@@ -32,40 +39,70 @@ class DataTypeManager:
             if account_id is None:
                 account_id = self._get_default_account_id()
             elif not self._account_exists(account_id):
-                raise ValueError(
-                    f"La cuenta '{account_id}' no existe."
-                )
+                raise ValueError(f"La cuenta '{account_id}' no existe.")
             self.account_id = account_id
         except Exception:
             self.close()
             raise
     def _migrate_types_table(self) -> None:
-        """Migra la tabla anterior sin perder los tipos existentes."""
+        """Migra los metadatos de tipos conservando los tipos existentes."""
         columns = self._connection.execute(
             "PRAGMA table_info(_jarvis_types)"
         ).fetchall()
         column_names = {column["name"] for column in columns}
-        if "account_id" in column_names:
+        if not columns:
+            self._create_types_table()
             return
+        if "integration" in column_names:
+            return
+        default_account_id = self._get_default_account_id()
         self._connection.execute("""
             ALTER TABLE _jarvis_types
             RENAME TO _jarvis_types_legacy
         """)
         self._create_types_table()
-        default_account_id = self._get_default_account_id()
-        self._connection.execute("""
-            INSERT INTO _jarvis_types (
-                account_id,
-                type_name,
-                table_name,
-                schema_json,
-                identifier,
-                created_at
-            )
-            SELECT ?, type_name, table_name, schema_json,
-                identifier, created_at
-            FROM _jarvis_types_legacy
-        """, (default_account_id,))
+        if "account_id" in column_names:
+            self._connection.execute("""
+                INSERT INTO _jarvis_types (
+                    account_id,
+                    integration,
+                    type_name,
+                    table_name,
+                    schema_json,
+                    identifier,
+                    created_at
+                )
+                SELECT
+                    account_id,
+                    ?,
+                    type_name,
+                    table_name,
+                    schema_json,
+                    identifier,
+                    created_at
+                FROM _jarvis_types_legacy
+            """, (self.DEFAULT_INTEGRATION,))
+        else:
+            self._connection.execute("""
+                INSERT INTO _jarvis_types (
+                    account_id,
+                    integration,
+                    type_name,
+                    table_name,
+                    schema_json,
+                    identifier,
+                    created_at
+                )
+                SELECT
+                    ?,
+                    ?,
+                    type_name,
+                    table_name,
+                    schema_json,
+                    identifier,
+                    created_at
+                FROM _jarvis_types_legacy
+            """, (default_account_id, self.DEFAULT_INTEGRATION))
         self._connection.execute(
             "DROP TABLE _jarvis_types_legacy"
         )
@@ -89,8 +126,8 @@ class DataTypeManager:
         with self._ensure_open() as connection:
             cursor = connection.execute(
                 """
-                INSERT INTO accounts (name, created_at,is_default)
-                VALUES (?, ?,0)
+                INSERT INTO accounts (name, created_at, is_default)
+                VALUES (?, ?, 0)
                 """,
                 (
                     name.strip(),
@@ -99,16 +136,17 @@ class DataTypeManager:
             )
         return cursor.lastrowid
     def _create_types_table(self) -> None:
-        """Crea la tabla de tipos con aislamiento por cuenta."""
+        """Crea los metadatos de tipos aislados por cuenta e integración."""
         self._connection.execute("""
             CREATE TABLE _jarvis_types (
                 account_id INTEGER NOT NULL,
+                integration TEXT NOT NULL DEFAULT 'core',
                 type_name TEXT NOT NULL,
                 table_name TEXT NOT NULL UNIQUE,
                 schema_json TEXT NOT NULL,
                 identifier TEXT NOT NULL,
                 created_at TEXT NOT NULL,
-                PRIMARY KEY (account_id, type_name),
+                PRIMARY KEY (account_id, integration, type_name),
                 FOREIGN KEY (account_id) REFERENCES accounts(id)
             )
         """)
@@ -120,7 +158,7 @@ class DataTypeManager:
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
                     name TEXT NOT NULL UNIQUE,
                     is_default INTEGER NOT NULL DEFAULT 0
-                        CHECK (is_default IN (0,1)),
+                        CHECK (is_default IN (0, 1)),
                     created_at TEXT NOT NULL
                 )
             """)
@@ -152,7 +190,7 @@ class DataTypeManager:
         return self._connection
     @staticmethod
     def _validate_identifier(value: str) -> None:
-        """Valida nombres de tipos y campos."""
+        """Valida nombres de tipos, integraciones y campos."""
         if not isinstance(value, str):
             raise TypeError("El nombre debe ser una cadena de texto.")
         if not re.fullmatch(r"[A-Za-z][A-Za-z0-9_]*", value):
@@ -195,21 +233,15 @@ class DataTypeManager:
         name: str,
         fields: Mapping[str, str],
         identifier: str | None = None,
+        integration: str | None = None,
     ) -> dict:
-        """
-        Crea un tipo dinámico y su correspondiente tabla SQLite.
-        Ejemplo:
-            create_type(
-                "User",
-                {
-                    "username": "text",
-                    "age": "integer",
-                },
-            )
-        """
+        """Crea un tipo dinámico y su correspondiente tabla SQLite."""
         self._validate_identifier(name)
+        integration = self._normalize_integration(integration)
         if not isinstance(fields, Mapping):
-            raise TypeError("Los campos deben proporcionarse como un diccionario.")
+            raise TypeError(
+                "Los campos deben proporcionarse como un diccionario."
+            )
         if not fields:
             raise ValueError("El tipo debe tener al menos un campo.")
         validated_fields = {}
@@ -218,7 +250,9 @@ class DataTypeManager:
             if field_name.lower() == "id":
                 raise ValueError("'id' es un campo reservado.")
             if not isinstance(field_type, str):
-                raise TypeError("El tipo de cada campo debe ser una cadena.")
+                raise TypeError(
+                    "El tipo de cada campo debe ser una cadena."
+                )
             field_type = field_type.lower().strip()
             if field_type not in self.FIELD_TYPES:
                 raise ValueError(
@@ -232,19 +266,12 @@ class DataTypeManager:
                 f"El campo identificador '{identifier}' no existe."
             )
         connection = self._ensure_open()
-        # Cada tabla recibe un nombre interno único.
-        account = connection.execute(
-            "SELECT name FROM accounts WHERE id = ?",
-            (self.account_id,),
-        ).fetchone()
-        account_name = re.sub(
-            r"[^a-zA-Z0-9]+", "_", account["name"]
-        ).strip("_").lower()
         type_name = re.sub(
             r"[^a-zA-Z0-9]+", "_", name
         ).strip("_").lower()
         table_name = (
-            f"jarvis_data_{account_name}_{type_name}_{uuid.uuid4().hex}"
+            f"jarvis_data_{self.account_id}_{integration}_"
+            f"{type_name}_{uuid.uuid4().hex}"
         )
         schema_json = json.dumps(
             validated_fields,
@@ -257,24 +284,26 @@ class DataTypeManager:
                 """
                 SELECT 1
                 FROM _jarvis_types
-                WHERE account_id = ? AND type_name = ?
+                WHERE account_id = ?
+                  AND integration = ?
+                  AND type_name = ?
                 """,
-                (self.account_id, name,),
+                (self.account_id, integration, name),
             ).fetchone()
             if existing:
-                raise ValueError(f"El tipo '{name}' ya existe.")
+                raise ValueError(
+                    f"El tipo '{name}' ya existe en la integración "
+                    f"'{integration}'."
+                )
             columns = [
                 '"id" INTEGER PRIMARY KEY AUTOINCREMENT'
             ]
             for field_name, field_type in validated_fields.items():
                 sql_type = self.FIELD_TYPES[field_type]
-                # El identificador ya fue validado.
-                unique = (
-                    " UNIQUE"
-                    if field_name == identifier
-                    else ""
+                unique = " UNIQUE" if field_name == identifier else ""
+                columns.append(
+                    f'"{field_name}" {sql_type}{unique}'
                 )
-                columns.append(f'"{field_name}" {sql_type}{unique}')
             connection.execute(
                 f"""
                 CREATE TABLE "{table_name}" (
@@ -286,43 +315,114 @@ class DataTypeManager:
                 """
                 INSERT INTO _jarvis_types (
                     account_id,
+                    integration,
                     type_name,
                     table_name,
                     schema_json,
                     identifier,
                     created_at
                 )
-                VALUES (?, ?, ?, ?, ?, ?)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
                 """,
-                (self.account_id, name, table_name, schema_json, identifier, created_at),
+                (
+                    self.account_id,
+                    integration,
+                    name,
+                    table_name,
+                    schema_json,
+                    identifier,
+                    created_at,
+                ),
             )
         return {
             "name": name,
+            "integration": integration,
             "table_name": table_name,
             "fields": validated_fields,
             "identifier": identifier,
             "created_at": created_at,
         }
-    def get_type(self, name: str) -> dict | None:
-        """Recupera la definición de un tipo de la cuenta activa."""
+    def get_type(
+        self,
+        name: str,
+        integration: str | None = None,
+    ) -> dict | None:
+        """Recupera un tipo por nombre e integración."""
         self._validate_identifier(name)
+        integration = self._normalize_integration(integration)
         row = self._ensure_open().execute(
             """
-            SELECT type_name, table_name, schema_json, created_at, identifier
+            SELECT integration, type_name, table_name, schema_json,
+                   created_at, identifier
             FROM _jarvis_types
-            WHERE account_id = ? AND type_name = ?
+            WHERE account_id = ?
+              AND integration = ?
+              AND type_name = ?
             """,
-            (self.account_id, name),
+            (self.account_id, integration, name),
         ).fetchone()
         if row is None:
             return None
         return {
             "name": row["type_name"],
+            "integration": row["integration"],
             "table_name": row["table_name"],
             "fields": json.loads(row["schema_json"]),
             "created_at": row["created_at"],
             "identifier": row["identifier"],
         }
+    def delete_account(self, account_id: int) -> None:
+        """Elimina una cuenta y todos sus tipos y registros."""
+        connection = self._ensure_open()
+        with connection:
+            account = connection.execute(
+                """
+                SELECT is_default
+                FROM accounts
+                WHERE id = ?
+                """,
+                (account_id,),
+            ).fetchone()
+            if account is None:
+                raise ValueError(
+                    f"No existe la cuenta con ID {account_id}."
+                )
+            if account["is_default"]:
+                raise ValueError(
+                    "No se puede borrar la cuenta predeterminada."
+                )
+            if account_id == self.account_id:
+                raise ValueError(
+                    "No se puede borrar la cuenta seleccionada."
+                )
+            types = connection.execute(
+                """
+                SELECT table_name
+                FROM _jarvis_types
+                WHERE account_id = ?
+                """,
+                (account_id,),
+            ).fetchall()
+            for row in types:
+                table_name = row["table_name"]
+                if not re.fullmatch(
+                    r"jarvis_data_[0-9]+_[a-zA-Z0-9_]+_[a-f0-9]+",
+                    table_name,
+                ):
+                    raise ValueError(
+                        f"Nombre de tabla no válido: {table_name}"
+                    )
+                connection.execute(
+                    f'DROP TABLE "{table_name}"'
+                )
+            connection.execute(
+                "DELETE FROM _jarvis_types WHERE account_id = ?",
+                (account_id,),
+            )
+            connection.execute(
+                "DELETE FROM accounts WHERE id = ?",
+                (account_id,),
+            )
     def rename_account(self, account_id: int, new_name: str) -> None:
         if not isinstance(new_name, str) or not new_name.strip():
             raise ValueError("El nombre de la cuenta no puede estar vacío.")
@@ -336,7 +436,9 @@ class DataTypeManager:
                 (new_name.strip(), account_id),
             )
             if cursor.rowcount == 0:
-                raise ValueError(f"No existe la cuenta con ID {account_id}.")
+                raise ValueError(
+                    f"No existe la cuenta con ID {account_id}."
+                )
     def set_default_account(self, account_id: int) -> None:
         with self._connection:
             self._connection.execute(
@@ -351,21 +453,30 @@ class DataTypeManager:
                 (account_id,),
             )
             if cursor.rowcount == 0:
-                raise ValueError(f"No existe la cuenta con ID {account_id}.")
-    def list_types(self) -> list[dict]:
+                raise ValueError(
+                    f"No existe la cuenta con ID {account_id}."
+                )
+    def list_types(
+        self,
+        integration: str | None = None,
+    ) -> list[dict]:
         """Devuelve los tipos de la cuenta activa."""
-        rows = self._ensure_open().execute(
-            """
-            SELECT type_name, table_name, schema_json, created_at
+        query = """
+            SELECT integration, type_name, table_name, schema_json, created_at
             FROM _jarvis_types
             WHERE account_id = ?
-            ORDER BY type_name
-            """,
-            (self.account_id,),
-        ).fetchall()
+        """
+        params = [self.account_id]
+        if integration is not None:
+            integration = self._normalize_integration(integration)
+            query += " AND integration = ?"
+            params.append(integration)
+        query += " ORDER BY integration, type_name"
+        rows = self._ensure_open().execute(query, params).fetchall()
         return [
             {
                 "name": row["type_name"],
+                "integration": row["integration"],
                 "table_name": row["table_name"],
                 "fields": json.loads(row["schema_json"]),
                 "created_at": row["created_at"],
@@ -381,21 +492,33 @@ class DataTypeManager:
         return self
     def __exit__(self, exc_type, exc_value, traceback):
         self.close()
-    def _get_type_metadata(self, name: str) -> dict:
-        """Obtiene los metadatos de un tipo de la cuenta activa."""
+    def _get_type_metadata(
+        self,
+        name: str,
+        integration: str | None = None,
+    ) -> dict:
+        """Obtiene los metadatos de un tipo por nombre e integración."""
         self._validate_identifier(name)
+        integration = self._normalize_integration(integration)
         row = self._ensure_open().execute(
             """
-            SELECT type_name, table_name, schema_json, identifier, created_at
+            SELECT integration, type_name, table_name, schema_json,
+                   identifier, created_at
             FROM _jarvis_types
-            WHERE account_id = ? AND type_name = ?
+            WHERE account_id = ?
+              AND integration = ?
+              AND type_name = ?
             """,
-            (self.account_id, name),
+            (self.account_id, integration, name),
         ).fetchone()
         if row is None:
-            raise ValueError(f"El tipo '{name}' no existe en esta cuenta.")
+            raise ValueError(
+                f"El tipo '{name}' no existe en la integración "
+                f"'{integration}'."
+            )
         return {
             "name": row["type_name"],
+            "integration": row["integration"],
             "table_name": row["table_name"],
             "fields": json.loads(row["schema_json"]),
             "identifier": row["identifier"],
@@ -409,7 +532,9 @@ class DataTypeManager:
     ) -> dict:
         """Valida los campos y valores de un objeto."""
         if not isinstance(data, Mapping):
-            raise TypeError("Los datos deben ser un diccionario.")
+            raise TypeError(
+                "Los datos deben ser un diccionario."
+            )
         fields = metadata["fields"]
         validated = {}
         for field_name, value in data.items():
@@ -452,9 +577,14 @@ class DataTypeManager:
                     f"Falta el campo identificador '{identifier}'."
                 )
         return validated
-    def create_object(self, type_name: str, data: Mapping) -> dict:
+    def create_object(
+        self,
+        type_name: str,
+        data: Mapping,
+        integration: str | None = None,
+    ) -> dict:
         """Crea un objeto dentro de un tipo dinámico."""
-        metadata = self._get_type_metadata(type_name)
+        metadata = self._get_type_metadata(type_name, integration)
         values = self._validate_object_data(metadata, data)
         fields = list(values)
         if not fields:
@@ -471,17 +601,20 @@ class DataTypeManager:
                 list(values.values()),
             )
             object_id = cursor.lastrowid
-        return self.get_object(type_name, object_id)
-    def get_object(self, type_name: str, identifier) -> dict | None:
+        return self.get_object(type_name, object_id, integration)
+    def get_object(
+        self,
+        type_name: str,
+        identifier,
+        integration: str | None = None,
+    ) -> dict | None:
         """Busca un objeto por ID o por su campo identificador."""
-        metadata = self._get_type_metadata(type_name)
+        metadata = self._get_type_metadata(type_name, integration)
         field = metadata["identifier"]
         if isinstance(identifier, bool):
             raise TypeError("El identificador no puede ser booleano.")
         if isinstance(identifier, int):
             field = "id"
-        else:
-            field = metadata["identifier"]
         row = self._ensure_open().execute(
             f"""
             SELECT *
@@ -501,9 +634,13 @@ class DataTypeManager:
             elif field_type == "json":
                 result[field_name] = json.loads(result[field_name])
         return result
-    def get_objects(self, type_name: str) -> list[dict]:
+    def get_objects(
+        self,
+        type_name: str,
+        integration: str | None = None,
+    ) -> list[dict]:
         """Recupera todos los objetos de un tipo."""
-        metadata = self._get_type_metadata(type_name)
+        metadata = self._get_type_metadata(type_name, integration)
         rows = self._ensure_open().execute(
             f'SELECT * FROM "{metadata["table_name"]}" ORDER BY id'
         ).fetchall()
@@ -524,9 +661,11 @@ class DataTypeManager:
         name: str,
         fields: Mapping[str, str],
         identifier: str | None = None,
+        integration: str | None = None,
     ) -> dict:
         """Modifica la estructura de un tipo conservando sus registros."""
-        metadata = self._get_type_metadata(name)
+        integration = self._normalize_integration(integration)
+        metadata = self._get_type_metadata(name, integration)
         if not isinstance(fields, Mapping) or not fields:
             raise ValueError("Se necesita al menos un campo.")
         validated_fields = {}
@@ -549,14 +688,8 @@ class DataTypeManager:
         columns = ['"id" INTEGER PRIMARY KEY AUTOINCREMENT']
         for field_name, field_type in validated_fields.items():
             sql_type = self.FIELD_TYPES[field_type]
-            unique = (
-                " UNIQUE"
-                if field_name == identifier
-                else ""
-            )
-            columns.append(
-                f'"{field_name}" {sql_type}{unique}'
-            )
+            unique = " UNIQUE" if field_name == identifier else ""
+            columns.append(f'"{field_name}" {sql_type}{unique}')
         common_fields = [
             field for field in validated_fields
             if field in metadata["fields"]
@@ -590,7 +723,9 @@ class DataTypeManager:
                 """
                 UPDATE _jarvis_types
                 SET schema_json = ?, identifier = ?
-                WHERE account_id = ? AND type_name = ?
+                WHERE account_id = ?
+                  AND integration = ?
+                  AND type_name = ?
                 """,
                 (
                     json.dumps(
@@ -600,21 +735,32 @@ class DataTypeManager:
                     ),
                     identifier,
                     self.account_id,
+                    integration,
                     name,
                 ),
             )
-        return self._get_type_metadata(name)
-    def delete_type(self, name: str) -> bool:
+        return self._get_type_metadata(name, integration)
+    def delete_type(
+        self,
+        name: str,
+        integration: str | None = None,
+    ) -> bool:
         """Elimina un tipo y todos sus registros."""
-        metadata = self._get_type_metadata(name)
+        integration = self._normalize_integration(integration)
+        metadata = self._get_type_metadata(name, integration)
         connection = self._ensure_open()
         with connection:
             connection.execute(
                 f'DROP TABLE "{metadata["table_name"]}"'
             )
             connection.execute(
-                "DELETE FROM _jarvis_types WHERE account_id = ? AND type_name = ?",
-                (self.account_id, name,),
+                """
+                DELETE FROM _jarvis_types
+                WHERE account_id = ?
+                  AND integration = ?
+                  AND type_name = ?
+                """,
+                (self.account_id, integration, name),
             )
         return True
     def edit_object(
@@ -622,13 +768,16 @@ class DataTypeManager:
         type_name: str,
         identifier: int | str,
         changes: Mapping[str, object],
+        integration: str | None = None,
     ) -> dict | None:
         """Modifica un objeto existente."""
-        metadata = self._get_type_metadata(type_name)
+        metadata = self._get_type_metadata(type_name, integration)
         if isinstance(identifier, bool) or not isinstance(identifier, (int, str)):
             raise TypeError("El identificador debe ser un entero o texto.")
         if not isinstance(changes, Mapping):
-            raise TypeError("Los cambios deben proporcionarse como un diccionario.")
+            raise TypeError(
+                "Los cambios deben proporcionarse como un diccionario."
+            )
         if not changes:
             raise ValueError("No se proporcionaron cambios.")
         identifier_field = metadata["identifier"]
@@ -660,17 +809,22 @@ class DataTypeManager:
             raise ValueError(
                 f"No existe el objeto con identificador '{identifier}'."
             )
-        return self.get_object(type_name, identifier)
+        return self.get_object(type_name, identifier, integration)
     def delete_object(
         self,
         type_name: str,
         identifier: int | str,
+        integration: str | None = None,
     ) -> bool:
         """Elimina un objeto existente."""
-        metadata = self._get_type_metadata(type_name)
+        metadata = self._get_type_metadata(type_name, integration)
         if isinstance(identifier, bool) or not isinstance(identifier, (int, str)):
             raise TypeError("El identificador debe ser un entero o texto.")
-        field = "id" if isinstance(identifier, int) else metadata["identifier"]
+        field = (
+            "id"
+            if isinstance(identifier, int)
+            else metadata["identifier"]
+        )
         cursor = self._ensure_open().execute(
             f"""
             DELETE FROM "{metadata['table_name']}"

@@ -450,3 +450,17 @@ El núcleo proporciona las herramientas generales y las integraciones se concent
 Esta separación permite que JARVIS crezca sin convertirse en un sistema monolítico.
 
 **Objetivo final:** construir un ecosistema de integraciones independientes que amplíen progresivamente las capacidades de JARVIS, manteniendo un núcleo estable, reutilizable y extensible.
+
+**Recomendación: identificar los tipos por integración**
+
+Para evitar conflictos cuando varias integraciones utilizan el mismo nombre de tipo, se recomienda que `DataTypeManager` identifique cada tipo mediante la combinación de cuenta, integración y nombre.
+
+- Dos integraciones podrán utilizar nombres de tipo iguales sin compartir sus datos.
+- Cada integración podrá renombrar sus propios tipos.
+- Renombrar un tipo no deberá eliminar ni alterar sus registros.
+- Una integración no podrá modificar ni eliminar tipos pertenecientes a otra.
+
+## Recomendaciones
+
+- Utiliza nombres claros para las integraciones. Los nombres de tipos de datos podrán repetirse entre integraciones cuando estén identificados por su propietario.
+- Al crear una integracion que devuelva informacion, haga 2 versiones, una en formato texto para el usuario y una invisible en formato json o int
