@@ -14,7 +14,7 @@ python -m pip install -e .
 
 ## Versión
 
-`v0.3.5`
+`v0.3.6`
 
 ## Estado del proyecto
 
@@ -411,8 +411,6 @@ o bien el atajo de jarvis
 test_jarvis
 ```
 
-**Total: 293 (+ Las pruebas de integraciones) pruebas automatizadas documentadas.**
-
 Las pruebas permiten verificar el funcionamiento de los componentes, detectar errores y comprobar que las modificaciones no afecten funcionalidades existentes. Se incorporarán nuevas pruebas conforme avance el desarrollo.
 
 > La cantidad indicada corresponde a las pruebas documentadas; su estado de ejecución debe verificarse mediante el comando anterior.
@@ -427,4 +425,8 @@ Feliz navidad y prospero año nuevo
 
 ---
 
-142362
+145450
+
+---
+
+> el comitt actual lleva record a más archivos modificados

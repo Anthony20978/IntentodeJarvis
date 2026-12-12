@@ -127,17 +127,28 @@ def _analyze_account_command(text: str) -> AnalysisResult | None:
             },
             confidence=1.0,
             understood=True,
+            capability_available=True
         )
     return None
-def _analyze_single(data: InputData, context=None, available_integrations: Mapping[str, object] | None = None, integration_definitions: Mapping[str, IntegrationDefinition] | None = None) -> AnalysisResult:
+def _analyze_single(
+    data: InputData,
+    context=None,
+    available_integrations: Mapping[str, object] | None = None,
+    integration_definitions: Mapping[str, IntegrationDefinition] | None = None,
+) -> AnalysisResult:
     original_text = data.text.strip()
     normalized_text = normalize_text(original_text)
     if not normalized_text:
         return AnalysisResult(intent="unknown", understood=False)
     if normalized_text in HELP_PHRASES:
-        return AnalysisResult(intent="help", confidence=1.0, understood=True)
+        return AnalysisResult(intent="help", confidence=1.0, understood=True, capability_available=True)
     if normalized_text in EXIT_PHRASES:
-        return AnalysisResult(intent="exit", confidence=1.0, understood=True)
+        return AnalysisResult(
+            intent="exit",
+            confidence=1.0,
+            understood=True,
+            capability_available=True,
+        )
     if normalized_text in {
         "clear",
         "limpia la terminal",
@@ -149,36 +160,119 @@ def _analyze_single(data: InputData, context=None, available_integrations: Mappi
             intent="clear",
             confidence=1.0,
             understood=True,
+            capability_available=True,
         )
-    if normalized_text == "see_integrations" or normalized_text == "ver_integraciones":
-        return AnalysisResult(intent="integration", entities={"integration": "see_integrations"}, confidence=1.0, understood=True)
+    if normalized_text in {"see_integrations", "ver_integraciones"}:
+        return AnalysisResult(
+            intent="integration",
+            entities={"integration": "see_integrations"},
+            confidence=1.0,
+            understood=True,
+            capability_available=True,
+        )
     account_result = _analyze_account_command(original_text)
     if account_result is not None:
         return account_result
     remember = re.fullmatch(r"recuerda\s+(.+?)\s*:\s*(.+)", original_text, re.IGNORECASE | re.DOTALL)
     if remember:
-        return AnalysisResult(intent="remember", entities={"key": remember.group(1).strip(), "value": remember.group(2).strip()}, confidence=1.0, understood=True)
+        return AnalysisResult(intent="remember", entities={"key": remember.group(1).strip(), "value": remember.group(2).strip()}, confidence=1.0, understood=True,capability_available=True)
     recall = re.fullmatch(r"recupera\s+(.+)", original_text, re.IGNORECASE | re.DOTALL)
     if recall and recall.group(1).strip():
-        return AnalysisResult(intent="recall", entities={"key": recall.group(1).strip()}, confidence=1.0, understood=True)
-    match = re.fullmatch(r"(?:ejecuta|ejecutar|execute)\s+(\S+)(?:\s+(.*))?", original_text, re.IGNORECASE | re.DOTALL)
-    if match and available_integrations is not None:
-        requested_name, arguments = match.group(1), match.group(2) or ""
-        registered = {normalize_text(name.strip()): name for name in available_integrations if isinstance(name, str) and name.strip()}
+        return AnalysisResult(
+            intent="recall",
+            entities={"key": recall.group(1).strip()},
+            confidence=1.0,
+            understood=True,
+            capability_available=True,
+        )
+    match = re.fullmatch(
+        r"(?:ejecuta|ejecutar|execute)\s+(\S+)(?:\s+(.*))?",
+        original_text,
+        re.IGNORECASE | re.DOTALL,
+    )
+    if match:
+        requested_name = match.group(1)
+        arguments = match.group(2) or ""
+        if available_integrations is None:
+            return AnalysisResult(
+                intent="integration",
+                entities={
+                    "integration": requested_name,
+                    "request": original_text,
+                },
+                confidence=1.0,
+                understood=True,
+                capability_available=None,
+            )
+        registered = {
+            normalize_text(name.strip()): name
+            for name in available_integrations
+            if isinstance(name, str) and name.strip()
+        }
         integration_name = registered.get(normalize_text(requested_name))
-        if integration_name is not None:
-            definition = integration_definitions.get(integration_name) if integration_definitions is not None else None
-            if definition is None:
-                return AnalysisResult(intent="integration", entities={"integration": integration_name}, confidence=1.0, understood=True)
-            if not isinstance(definition, IntegrationDefinition):
-                return AnalysisResult(intent="unknown", understood=False)
-            parameters, missing, errors = _parse_integration_parameters(arguments, definition)
-            return AnalysisResult(intent="integration", entities={"integration": integration_name, "parameters": parameters, "missing_parameters": missing, "errors": errors}, confidence=1.0, understood=True)
+        if integration_name is None:
+            return AnalysisResult(
+                intent="integration",
+                entities={
+                    "integration": requested_name,
+                    "request": original_text,
+                },
+                confidence=1.0,
+                understood=True,
+                capability_available=False,
+            )
+        definition = (
+            integration_definitions.get(integration_name)
+            if integration_definitions is not None
+            else None
+        )
+        if definition is None:
+            return AnalysisResult(
+                intent="integration",
+                entities={"integration": integration_name},
+                confidence=1.0,
+                understood=True,
+                capability_available=True,
+            )
+        if not isinstance(definition, IntegrationDefinition):
+            return AnalysisResult(
+                intent="unknown",
+                entities={"request": original_text},
+                understood=False,
+            )
+        parameters, missing, errors = _parse_integration_parameters(
+            arguments,
+            definition,
+        )
+        return AnalysisResult(
+            intent="integration",
+            entities={
+                "integration": integration_name,
+                "parameters": parameters,
+                "missing_parameters": missing,
+                "errors": errors,
+            },
+            confidence=1.0,
+            understood=True,
+            capability_available=True,
+        )
+    # Las solicitudes que todavía no sabemos clasificar
+    # se conservan para que el futuro modelo pueda analizarlas.
+    entities = {"request": original_text}
     if context is not None:
-        relevant_context = _format_relevant_context(context, original_text)
+        relevant_context = _format_relevant_context(
+            context,
+            original_text,
+        )
         if relevant_context:
-            return AnalysisResult(intent="unknown", entities={"conversation_context": relevant_context}, confidence=0.3, understood=False)
-    return AnalysisResult(intent="unknown", confidence=0.0, understood=False)
+            entities["conversation_context"] = relevant_context
+    return AnalysisResult(
+        intent="unknown",
+        entities=entities,
+        confidence=0.0,
+        understood=False,
+        capability_available=None,
+    )
 def analyze_input(data: InputData, context=None, available_integrations: Mapping[str, object] | None = None, integration_definitions: Mapping[str, IntegrationDefinition] | None = None) -> AnalysisResult | AnalysisBatch:
     if not isinstance(data, InputData):
         raise TypeError("Se esperaba un objeto InputData.")

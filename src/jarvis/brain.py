@@ -24,7 +24,7 @@ def _handle_account_command(command: str):
         name = match.group(1).strip()
         if not name:
             return "Debes indicar un nombre para la cuenta."
-        with DataTypeManager() as manager:
+        with  DataTypeManager(integration="core") as manager:
             account_id = manager.create_account(name)
         return f"Cuenta '{name}' creada con ID {account_id}."
     # Renombrar cuenta
@@ -37,7 +37,7 @@ def _handle_account_command(command: str):
             return "Formato: renombrar cuenta <ID> <nombre>"
         account_id = int(match.group(1))
         name = match.group(2).strip()
-        with DataTypeManager() as manager:
+        with  DataTypeManager(integration="core") as manager:
             manager.rename_account(account_id, name)
         return f"Cuenta {account_id} renombrada a '{name}'."
     # Establecer cuenta predeterminada
@@ -47,11 +47,11 @@ def _handle_account_command(command: str):
     )
     if match:
         account_id = int(match.group(1))
-        with DataTypeManager() as manager:
+        with  DataTypeManager(integration="core") as manager:
             manager.set_default_account(account_id)
         return f"La cuenta {account_id} es ahora la predeterminada."
     if command.casefold() == "ver cuentas":
-        with DataTypeManager() as manager:
+        with  DataTypeManager(integration="core") as manager:
             accounts = manager.list_accounts()
         if not accounts:
             return "No hay cuentas registradas."
@@ -85,7 +85,7 @@ def _switch_account(command: str) -> str | None:
         return None
     account_name = match.group(1).strip()
     try:
-        with DataTypeManager() as manager:
+        with  DataTypeManager(integration="core") as manager:
             account_id = manager.get_account_id_by_name(account_name)
         if account_id is None:
             return f"No existe una cuenta llamada '{account_name}'."

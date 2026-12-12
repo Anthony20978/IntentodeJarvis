@@ -1,7 +1,6 @@
 from dataclasses import dataclass, field
 from enum import Enum
 from jarvis.datatypes import DataTypeManager
-import json
 import random
 import math
 import ast
@@ -50,7 +49,7 @@ class example_fit():
 class neural_integration():
     manager = None
     def __enter__(self):
-        self.manager = DataTypeManager()
+        self.manager = DataTypeManager( )
         try:
             self.manager.create_type(
                 name="Redes_neuronales_simples",
@@ -65,11 +64,9 @@ class neural_integration():
                     "weigths":"json",
                     "bias":"json"
                 },
-                integration="Redes",
                 identifier="name")
             self.manager.create_type(
                 name="Entrenamientos",
-                integration="Redes",
                 identifier="name",
                 fields={
                 "name":"text",
@@ -87,9 +84,9 @@ class neural_integration():
             type_name="Entrenamientos",
             data={
                 "name":name,
-                "enters": json.dumps(enters),
-                "results":json.dumps(results)
-            },integration="Redes"
+                "enters": enters,
+                "results":results
+            }
         )
     def add_to_training_list(self, name:str, enters: list, results:list)->str:
         try:
@@ -100,7 +97,7 @@ class neural_integration():
                 "enters": list.enters,
                 "results": list.results
             }
-            self.manager.edit_object(type_name="Entrenamientos",identifier=name,changes=changes,integration="Redes")
+            self.manager.edit_object(type_name="Entrenamientos",identifier=name,changes=changes, )
             return "Pruebas agregadas correctamente"
         except Exception as e:
             raise ValueError(f"Error agregando a lista {name}: {e}")
@@ -120,7 +117,7 @@ class neural_integration():
                 "enters": list.enters,
                 "results": list.results
             }
-            self.manager.edit_object(type_name="Entrenamientos",identifier=name,changes=changes,integration="Redes")
+            self.manager.edit_object(type_name="Entrenamientos",identifier=name,changes=changes, )
             return "Pruebas eliminadas correctamente"
         except Exception as e:
             raise ValueError(f"Error eliminando de lista {name}: {e}")
@@ -172,10 +169,10 @@ class neural_integration():
                     "layers":layers,
                     "enters":enters,
                     "results":results,
-                    "layers_sizes":json.dumps(layers_sizes),
-                    "weigths":json.dumps(weigths),
-                    "bias":json.dumps(bias)
-                },integration="Redes"
+                    "layers_sizes":layers_sizes,
+                    "weigths":weigths,
+                    "bias":bias
+                }, 
             )    
     def edit_network(
         self,
@@ -217,7 +214,7 @@ class neural_integration():
             changes["results"] = results
             flag = True
         if layers_sizes != net.layers_sizes:
-            changes["layers_sizes"] = json.dumps(layers_sizes)
+            changes["layers_sizes"] = layers_sizes
             flag = True
         if not isinstance(layers, int) or isinstance(layers, bool) or layers < 1:
             raise ValueError("Cantidad de capas no válida")
@@ -248,13 +245,13 @@ class neural_integration():
                 ]
                 for i in range(layers + 1)
             ]
-            changes["bias"] = json.dumps(bias)
-            changes["weigths"] = json.dumps(weigths)
+            changes["bias"] = bias
+            changes["weigths"] = weigths
         self.manager.edit_object(
             type_name="Redes_neuronales_simples",
             identifier=name,
             changes=changes,
-            integration="Redes"
+             
         )
     def _activation(self, activacion: str, value, lmb: str = ""):
         if activacion == "relu":
@@ -287,16 +284,16 @@ class neural_integration():
             data = self.manager.get_object(
                 type_name="Entrenamientos",
                 identifier=name,
-                integration="Redes"
+                 
             )
             if not data:
                 return None
             return example_fit(
                 name=data["name"],
-                enters=json.loads(data["enters"])
+                enters=data["enters"]
                     if isinstance(data["enters"], str)
                     else data["enters"],
-                results=json.loads(data["results"])
+                results=data["results"]
                     if isinstance(data["results"], str)
                     else data["results"]
             )
@@ -307,7 +304,7 @@ class neural_integration():
             data = self.manager.get_object(
                 type_name="Redes_neuronales_simples",
                 identifier=name,
-                integration="Redes"
+                 
             )
             if not data:
                 return None
@@ -322,13 +319,13 @@ class neural_integration():
                 enters=data["enters"],
                 results=data["results"],
                 _lambda=data.get("lambda", ""),
-                layers_sizes=json.loads(data["layers_sizes"])
+                layers_sizes=data["layers_sizes"]
                     if isinstance(data["layers_sizes"], str)
                     else data["layers_sizes"],
-                weigths=json.loads(data["weigths"])
+                weigths=data["weigths"]
                     if isinstance(data["weigths"], str)
                     else data["weigths"],
-                bias=json.loads(data["bias"])
+                bias=data["bias"]
                     if isinstance(data["bias"], str)
                     else data["bias"]
             )
@@ -336,12 +333,12 @@ class neural_integration():
             return None
     def delete_training_list(self, name: str)-> str:
         try:
-            self.manager.delete_object(type_name="Entrenamientos", identifier=name,integration="Redes")
+            self.manager.delete_object(type_name="Entrenamientos", identifier=name, )
         except Exception as e:
             return ValueError(f"Error eliminando la lista {name}: {e}")
     def delete_network(self, name: str)-> str:
             try:
-                self.manager.delete_object(type_name="Redes_neuronales_simples", identifier=name,integration="Redes")
+                self.manager.delete_object(type_name="Redes_neuronales_simples", identifier=name, )
             except Exception as e:
                 return ValueError(f"Error eliminando la red {name}: {e}")
     def execute_network(self, name:str, enters:list)->list:
@@ -633,10 +630,9 @@ class neural_integration():
                 type_name="Redes_neuronales_simples",
                 identifier=red,
                 changes={
-                    "weigths": json.dumps(net.weigths),
-                    "bias": json.dumps(net.bias),
+                    "weigths": net.weigths,
+                    "bias": net.bias
                 },
-                integration="Redes",
             )
             average_loss = total_loss / (len(datos.enters) * net.results)
             return (

@@ -39,5 +39,21 @@ class TestNeuralNetwork(unittest.TestCase):
             network.predict([0.5, "texto"])
         with self.assertRaises((TypeError, ValueError)):
             network.predict([0.5, math.inf])
+    def test_predict_class_returns_highest_output_index(self):
+        network = NeuralNetwork([2, 3], seed=42)
+        network.predict = lambda inputs: [0.1, 0.8, 0.3]
+        self.assertEqual(network.predict_class([0.5, 0.2]), 1)
+    def test_predict_class_requires_multiple_outputs(self):
+        network = NeuralNetwork([2, 1], seed=42)
+        with self.assertRaises(ValueError):
+            network.predict_class([0.5, 0.2])
+    def test_predict_class_uses_network_prediction(self):
+        network = NeuralNetwork([2, 3], seed=42)
+        expected = network.predict([0.5, 0.8])
+        result = network.predict_class([0.5, 0.8])
+        self.assertEqual(
+            result,
+            expected.index(max(expected)),
+        )
 if __name__ == "__main__":
     unittest.main()

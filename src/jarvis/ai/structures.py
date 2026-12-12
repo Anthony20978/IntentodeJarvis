@@ -9,11 +9,20 @@ class InputData:
     source: str
 @dataclass
 class AnalysisResult:
-    """Contiene el resultado de analizar una entrada."""
+    """
+    Representa lo que JARVIS entendió de una solicitud.
+
+    understood indica si comprendió lo que quiere el usuario.
+    capability_available indica si actualmente puede ejecutarlo:
+        True: tiene capacidad.
+        False: no tiene capacidad.
+        None: todavía no se ha comprobado.
+    """
     intent: str
     entities: dict = field(default_factory=dict)
     confidence: float = 0.0
     understood: bool = False
+    capability_available: bool | None = None
 @dataclass
 class AnalysisBatch:
     """Agrupa varios resultados de análisis independientes."""
@@ -26,16 +35,16 @@ class AnalysisBatch:
             for result in self.results
         ):
             raise TypeError(
-                "Todos los elementos deben ser AnalysisResult."
+                "Todos los resultados deben ser AnalysisResult."
             )
 @dataclass
 class Action:
-    #Representa una acción individual de JARVIS
+    # Representa una acción individual de JARVIS.
     name: str
     parameters: dict = field(default_factory=dict)
 @dataclass
 class ActionPlan:
-    #Representa un conjunto de acciones independientes.
+    # Representa un conjunto de acciones independientes.
     actions: list[Action] = field(default_factory=list)
     parameters: dict = field(default_factory=dict)
     requires_confirmation: bool = True
@@ -78,8 +87,8 @@ class IntegrationDefinition:
     visible: bool = True
     def __post_init__(self):
         flags = [parameter.flag for parameter in self.parameters]
-        if not isinstance(self.visible,bool):
-            raise ValueError("Visible tiene que ser un booleano")
+        if not isinstance(self.visible, bool):
+            raise ValueError("Visible tiene que ser un booleano.")
         if len(flags) != len(set(flags)):
             raise ValueError("No puede haber banderas duplicadas.")
         if not isinstance(self.name, str) or not self.name.strip():
@@ -95,7 +104,7 @@ class IntegrationDefinition:
             for parameter in self.parameters
         ):
             raise TypeError(
-                "Todos los parámetros deben ser IntegrationParameter."
+                "Todos los elementos deben ser IntegrationParameter."
             )
         names = [parameter.name for parameter in self.parameters]
         if len(names) != len(set(names)):

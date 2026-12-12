@@ -179,17 +179,22 @@ class TestUnderstanding(unittest.TestCase):
         )
         self.assertEqual(result.intent, "integration")
         self.assertEqual(result.entities["integration"], "show_status")
-    def test_unknown_integration_is_not_recognized(self):
+    def test_unknown_integration_is_understood_but_unavailable(self):
         result = analyze_input(
-            self.create_input("ejecuta delete_everything"),
+            self.create_input("ejecuta create_music"),
             available_integrations={"show_status": lambda parameters: "Listo."},
         )
-        self.assertEqual(result.intent, "unknown")
-        self.assertFalse(result.understood)
-    def test_integration_command_requires_registry(self):
-        result = analyze_input(self.create_input("ejecuta show_status"))
-        self.assertEqual(result.intent, "unknown")
-        self.assertFalse(result.understood)
+        self.assertEqual(result.intent, "integration")
+        self.assertEqual(result.entities["integration"], "create_music")
+        self.assertTrue(result.understood)
+        self.assertFalse(result.capability_available)
+    def test_integration_without_registry_has_unknown_capability(self):
+        result = analyze_input(
+            self.create_input("ejecuta create_music")
+        )
+        self.assertEqual(result.intent, "integration")
+        self.assertTrue(result.understood)
+        self.assertIsNone(result.capability_available)
     def test_invalid_available_integrations(self):
         with self.assertRaises(TypeError):
             analyze_input(
@@ -290,5 +295,16 @@ class TestUnderstanding(unittest.TestCase):
             result.entities["errors"],
             ["El ID de la cuenta debe ser un número."],
         )
+    def test_unknown_request_is_preserved(self):
+        request = "Quiero que JARVIS componga una canción"
+        result = analyze_input(self.create_input(request))
+        self.assertEqual(result.intent, "unknown")
+        self.assertEqual(result.entities["request"], request)
+        self.assertFalse(result.understood)
+        self.assertIsNone(result.capability_available)
+    def test_known_command_has_available_capability(self):
+        result = analyze_input(self.create_input("ayuda"))
+        self.assertTrue(result.understood)
+        self.assertTrue(result.capability_available)
 if __name__ == "__main__":
     unittest.main()

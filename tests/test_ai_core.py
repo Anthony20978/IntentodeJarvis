@@ -208,7 +208,9 @@ class TestAICore(unittest.TestCase):
         self.assertIsInstance(analysis, AnalysisBatch)
         self.assertEqual(len(analysis.results), 2)
         self.assertTrue(analysis.results[0].understood)
-        self.assertFalse(analysis.results[1].understood)
+        self.assertTrue(analysis.results[1].understood)
+        self.assertEqual(analysis.results[1].intent, "integration")
+        self.assertFalse(analysis.results[1].capability_available)
         self.assertEqual(
             [action.name for action in plan.actions],
             ["store_memory"],

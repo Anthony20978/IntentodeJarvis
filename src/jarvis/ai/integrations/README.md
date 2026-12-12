@@ -256,7 +256,7 @@ Configuracion inicial para utilizar estas operaciones:
 
 ```python
 from jarvis.datatypes import DataTypeManager
-manager = DataTypeManager()
+manager = DataTypeManager(integration="nombre_de_la_integracion")
 ```
 
 | Método | Función | Llamada |
@@ -298,6 +298,8 @@ Por ejemplo:
 - La integración de cuentas puede utilizar un tipo `Account`.
 - La integración de clima puede utilizar un tipo `WeatherHistory`.
 - La integración de redes puede utilizar un tipo `NetworkConnection`.
+
+Cada integracion puede utilizar los datos que sean necesarios, por ende se recomienda utilizar los tipos que sean necesarios para cada estructura que se deseé guardar.
 
 Esto permite que cada integración mantenga sus datos en una tabla independiente, evitando mezclar su información con la memoria general de JARVIS.
 

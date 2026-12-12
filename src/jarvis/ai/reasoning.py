@@ -26,6 +26,12 @@ def create_action_plan(analysis: AnalysisResult | AnalysisBatch, min_confidence:
         if result.confidence < min_confidence:
             reasons.append("La confianza del análisis es insuficiente.")
             continue
+        if result.capability_available is False:
+            reasons.append(
+                f"No está disponible la capacidad solicitada: "
+                f"{result.entities.get('integration', result.intent)}."
+            )
+            continue
         if result.intent == "integration":
             action_name = entities.pop("integration", None)
             missing = entities.pop("missing_parameters", [])

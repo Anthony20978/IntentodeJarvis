@@ -19,17 +19,19 @@ class DataTypeManager:
         "datetime": "TEXT",
         "json": "TEXT",
     }
-    @classmethod
-    def _normalize_integration(cls, integration: str | None) -> str:
+    def _normalize_integration(self, integration: str | None = None) -> str:
         if integration is None:
-            return cls.DEFAULT_INTEGRATION
-        cls._validate_identifier(integration)
+            return self.integration
+        self._validate_identifier(integration)
         return integration
     def __init__(
         self,
         db_path: str | Path | None = None,
         account_id: int | None = None,
+        integration: str = DEFAULT_INTEGRATION,
     ):
+        self._validate_identifier(integration)
+        self.integration = integration
         self.db_path = Path(db_path or DATABASE_PATH)
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
         self._connection = sqlite3.connect(self.db_path)
@@ -228,20 +230,19 @@ class DataTypeManager:
             }
             for row in rows
         ]
-    def create_type(
+    def _create_type(
         self,
         name: str,
         fields: Mapping[str, str],
-        identifier: str | None = None,
-        integration: str | None = None,
+        identifier: str | None,
+        integration: str,
+        account_id: int,
     ) -> dict:
-        """Crea un tipo dinámico y su correspondiente tabla SQLite."""
+        """Valida, crea y registra un tipo local o global."""
         self._validate_identifier(name)
-        integration = self._normalize_integration(integration)
+        self._validate_identifier(integration)
         if not isinstance(fields, Mapping):
-            raise TypeError(
-                "Los campos deben proporcionarse como un diccionario."
-            )
+            raise TypeError("Los campos deben proporcionarse como un diccionario.")
         if not fields:
             raise ValueError("El tipo debe tener al menos un campo.")
         validated_fields = {}
@@ -250,29 +251,27 @@ class DataTypeManager:
             if field_name.lower() == "id":
                 raise ValueError("'id' es un campo reservado.")
             if not isinstance(field_type, str):
-                raise TypeError(
-                    "El tipo de cada campo debe ser una cadena."
-                )
+                raise TypeError("El tipo de cada campo debe ser una cadena.")
             field_type = field_type.lower().strip()
             if field_type not in self.FIELD_TYPES:
-                raise ValueError(
-                    f"Tipo de campo desconocido: {field_type}"
-                )
+                raise ValueError(f"Tipo de campo desconocido: {field_type}")
             validated_fields[field_name] = field_type
         if identifier is None:
             identifier = "id"
         elif identifier not in validated_fields:
-            raise ValueError(
-                f"El campo identificador '{identifier}' no existe."
-            )
+            raise ValueError(f"El campo identificador '{identifier}' no existe.")
         connection = self._ensure_open()
-        type_name = re.sub(
-            r"[^a-zA-Z0-9]+", "_", name
-        ).strip("_").lower()
-        table_name = (
-            f"jarvis_data_{self.account_id}_{integration}_"
-            f"{type_name}_{uuid.uuid4().hex}"
-        )
+        type_name = re.sub(r"[^a-zA-Z0-9]+", "_", name).strip("_").lower()
+        if account_id == 0:
+            table_name = (
+                f"jarvis_data_global_{integration}_{type_name}_"
+                f"{uuid.uuid4().hex}"
+            )
+        else:
+            table_name = (
+                f"jarvis_data_{account_id}_{integration}_"
+                f"{type_name}_{uuid.uuid4().hex}"
+            )
         schema_json = json.dumps(
             validated_fields,
             ensure_ascii=False,
@@ -285,25 +284,21 @@ class DataTypeManager:
                 SELECT 1
                 FROM _jarvis_types
                 WHERE account_id = ?
-                  AND integration = ?
-                  AND type_name = ?
+                AND integration = ?
+                AND type_name = ?
                 """,
-                (self.account_id, integration, name),
+                (account_id, integration, name),
             ).fetchone()
             if existing:
                 raise ValueError(
                     f"El tipo '{name}' ya existe en la integración "
                     f"'{integration}'."
                 )
-            columns = [
-                '"id" INTEGER PRIMARY KEY AUTOINCREMENT'
-            ]
+            columns = ['"id" INTEGER PRIMARY KEY AUTOINCREMENT']
             for field_name, field_type in validated_fields.items():
                 sql_type = self.FIELD_TYPES[field_type]
                 unique = " UNIQUE" if field_name == identifier else ""
-                columns.append(
-                    f'"{field_name}" {sql_type}{unique}'
-                )
+                columns.append(f'"{field_name}" {sql_type}{unique}')
             connection.execute(
                 f"""
                 CREATE TABLE "{table_name}" (
@@ -325,7 +320,7 @@ class DataTypeManager:
                 VALUES (?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
-                    self.account_id,
+                    account_id,
                     integration,
                     name,
                     table_name,
@@ -342,6 +337,34 @@ class DataTypeManager:
             "identifier": identifier,
             "created_at": created_at,
         }
+    def _create_global_type(
+        self,
+        name: str,
+        fields: Mapping[str, str],
+        identifier: str | None = None,
+    ) -> dict:
+        """Crea un tipo global reservado para JARVIS."""
+        return self._create_type(
+            name,
+            fields,
+            identifier=identifier,
+            integration=self.integration,
+            account_id=0,
+        )
+    def create_type(
+        self,
+        name: str,
+        fields: Mapping[str, str],
+        identifier: str | None = None,
+    ) -> dict:
+        """Crea un tipo asociado a la cuenta y la integración del manager."""
+        return self._create_type(
+            name,
+            fields,
+            identifier=identifier,
+            integration=self.integration,
+            account_id=self.account_id,
+        )
     def get_type(
         self,
         name: str,
@@ -355,7 +378,7 @@ class DataTypeManager:
             SELECT integration, type_name, table_name, schema_json,
                    created_at, identifier
             FROM _jarvis_types
-            WHERE account_id = ?
+            WHERE (account_id = ? OR account_id = 0)
               AND integration = ?
               AND type_name = ?
             """,
@@ -505,7 +528,7 @@ class DataTypeManager:
             SELECT integration, type_name, table_name, schema_json,
                    identifier, created_at
             FROM _jarvis_types
-            WHERE account_id = ?
+            WHERE (account_id = ? OR account_id = 0)
               AND integration = ?
               AND type_name = ?
             """,
@@ -723,7 +746,7 @@ class DataTypeManager:
                 """
                 UPDATE _jarvis_types
                 SET schema_json = ?, identifier = ?
-                WHERE account_id = ?
+                WHERE (account_id = ? OR account_id = 0)
                   AND integration = ?
                   AND type_name = ?
                 """,
@@ -756,7 +779,7 @@ class DataTypeManager:
             connection.execute(
                 """
                 DELETE FROM _jarvis_types
-                WHERE account_id = ?
+                WHERE (account_id = ? OR account_id = 0)
                   AND integration = ?
                   AND type_name = ?
                 """,

@@ -1,4 +1,5 @@
 import math
+from .vectorizer import TextVectorizer
 from .neural import NeuralNetwork
 def _derivative(value: float, activation: str) -> float:
     """Calcula la derivada de una función de activación."""
@@ -136,3 +137,58 @@ def train_network(
                     )
         history.append(total_loss / (sample_count * network.layer_sizes[-1]))
     return history
+class IntentClassifier:
+    """Clasificador de intenciones entrenable con ejemplos propios."""
+    def __init__(self, hidden_size: int = 16, seed: int = 42):
+        if not isinstance(hidden_size, int) or isinstance(hidden_size, bool) or hidden_size <= 0:
+            raise ValueError("hidden_size debe ser un entero positivo.")
+        self.hidden_size = hidden_size
+        self.seed = seed
+        self.vectorizer = TextVectorizer()
+        self.examples: list[tuple[str, str]] = []
+        self.labels: list[str] = []
+        self.network: NeuralNetwork | None = None
+    def add_example(self, text: str, intent: str) -> None:
+        """Añade un ejemplo de texto asociado a una intención."""
+        if not isinstance(text, str) or not text.strip():
+            raise ValueError("El texto no puede estar vacío.")
+        if not isinstance(intent, str) or not intent.strip():
+            raise ValueError("La intención no puede estar vacía.")
+        self.examples.append((text.strip(), intent.strip()))
+    def train(self, epochs: int = 1000, learning_rate: float = 0.1) -> list[float]:
+        """Construye el vocabulario y entrena el clasificador."""
+        if not self.examples:
+            raise ValueError("No hay ejemplos para entrenar.")
+        self.labels = sorted({intent for _, intent in self.examples})
+        if len(self.labels) < 2:
+            raise ValueError("Se necesitan al menos dos intenciones.")
+        texts = [text for text, _ in self.examples]
+        vectors = self.vectorizer.fit_transform(texts)
+        if not self.vectorizer.vocabulary:
+            raise ValueError("No se pudo construir un vocabulario.")
+        label_indices = {label: index for index, label in enumerate(self.labels)}
+        targets = []
+        for _, intent in self.examples:
+            target = [0.0] * len(self.labels)
+            target[label_indices[intent]] = 1.0
+            targets.append(target)
+        self.network = NeuralNetwork(
+            [len(self.vectorizer.vocabulary), self.hidden_size, len(self.labels)],
+            activations=["sigmoid", "sigmoid"],
+            seed=self.seed,
+        )
+        return train_network(
+            self.network,
+            vectors,
+            targets,
+            epochs=epochs,
+            learning_rate=learning_rate,
+        )
+    def predict(self, text: str) -> tuple[str, float]:
+        """Predice la intención y devuelve su puntuación."""
+        if self.network is None:
+            raise RuntimeError("Primero debes entrenar el clasificador.")
+        vector = self.vectorizer.transform(text)
+        outputs = self.network.predict(vector)
+        index = max(range(len(outputs)), key=lambda item: outputs[item])
+        return self.labels[index], outputs[index]

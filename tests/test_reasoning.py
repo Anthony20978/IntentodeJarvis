@@ -200,5 +200,17 @@ class TestReasoning(unittest.TestCase):
         self.assertEqual(len(plan.actions), 1)
         self.assertEqual(plan.actions[0].name, "clear")
         self.assertEqual(plan.actions[0].parameters, {})
+    def test_unavailable_integration_is_not_added_to_plan(self):
+        analysis = AnalysisResult(
+            intent="integration",
+            entities={"integration": "herramienta_inexistente"},
+            confidence=1.0,
+            understood=True,
+            capability_available=False,
+        )
+        plan = create_action_plan(analysis)
+        self.assertEqual(plan.actions, [])
+        self.assertIn("No está disponible", plan.reason)
+        self.assertFalse(plan.requires_confirmation)
 if __name__ == "__main__":
     unittest.main()

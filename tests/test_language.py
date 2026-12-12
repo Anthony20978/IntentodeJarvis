@@ -51,5 +51,26 @@ class TestLanguage(unittest.TestCase):
         )
     def test_tokenize_empty_text(self):
         self.assertEqual(tokenize(""), [])
+    def test_tokenize_for_model(self):
+        from jarvis.ai.language import tokenize_for_model
+        self.assertEqual(
+            tokenize_for_model("¿Puedes investigar el clima?"),
+            ["puedes", "investigar", "el", "clima"],
+        )
+    def test_tokenize_for_model_normalizes_accents(self):
+        from jarvis.ai.language import tokenize_for_model
+        self.assertEqual(
+            tokenize_for_model("Quiero música para mañana"),
+            ["quiero", "musica", "para", "mañana"],
+        )
+    def test_tokenize_for_model_preserves_numbers(self):
+        from jarvis.ai.language import tokenize_for_model
+        self.assertEqual(
+            tokenize_for_model("Calcula 25 + 30"),
+            ["calcula", "25", "30"],
+        )
+    def test_tokenize_for_model_empty_text(self):
+        from jarvis.ai.language import tokenize_for_model
+        self.assertEqual(tokenize_for_model(""), [])
 if __name__ == "__main__":
     unittest.main()

@@ -1,6 +1,8 @@
 import sqlite3
 import tempfile
 import unittest
+import os
+import tempfile
 from pathlib import Path
 from src.jarvis.datatypes import DataTypeManager
 class TestDataTypeManager(unittest.TestCase):
@@ -255,5 +257,55 @@ class TestDataTypeManager(unittest.TestCase):
             self.manager.get_account_id_by_name("trabajo"),
             work_id,
         )
+    def test_manager_uses_its_integration(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            manager = DataTypeManager(
+                db_path=os.path.join(temp_dir, "test.db"),
+                integration="Redes",
+            )
+            try:
+                created = manager.create_type(
+                    "NeuralNetwork",
+                    {"name": "text"},
+                    identifier="name",
+                )
+                self.assertEqual(created["integration"], "Redes")
+                stored = manager.get_type("NeuralNetwork")
+                self.assertIsNotNone(stored)
+                self.assertEqual(stored["integration"], "Redes")
+                row = manager._ensure_open().execute(
+                    """
+                    SELECT account_id
+                    FROM _jarvis_types
+                    WHERE type_name = ?
+                    """,
+                    ("NeuralNetwork",),
+                ).fetchone()
+                self.assertEqual(row["account_id"], manager.account_id)
+            finally:
+                manager.close()
+    def test_global_type_uses_account_zero(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            manager = DataTypeManager(
+                db_path=os.path.join(temp_dir, "global.db"),
+                integration="core",
+            )
+            try:
+                manager._create_global_type(
+                    "InternalSettings",
+                    {"name": "text"},
+                    identifier="name",
+                )
+                row = manager._ensure_open().execute(
+                    """
+                    SELECT account_id
+                    FROM _jarvis_types
+                    WHERE type_name = ?
+                    """,
+                    ("InternalSettings",),
+                ).fetchone()
+                self.assertEqual(row["account_id"], 0)
+            finally:
+                manager.close()
 if __name__ == "__main__":
     unittest.main()

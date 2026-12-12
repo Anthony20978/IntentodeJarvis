@@ -74,3 +74,17 @@ class NeuralNetwork:
                 outputs.append(self._activate(total, activation))
             values = outputs
         return values
+    def predict_class(self, inputs: list[float]) -> int:
+        """
+        Devuelve el índice de la clase con mayor puntuación.
+        Cada posición de salida representa una clase.
+        """
+        outputs = self.predict(inputs)
+        if len(outputs) < 2:
+            raise ValueError(
+                "Se necesitan al menos dos salidas para clasificar."
+            )
+        return max(
+            range(len(outputs)),
+            key=lambda index: outputs[index],
+        )
