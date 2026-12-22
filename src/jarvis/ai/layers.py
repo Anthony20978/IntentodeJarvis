@@ -1,6 +1,6 @@
 import math
+from jarvis.ai.tensor import Tensor, _get_backend
 import random
-from jarvis.ai.tensor import Tensor
 from jarvis.ai.activations import apply_activation, activation_derivative
 _SUPPORTED_ACTIVATIONS = {
     "none",
@@ -66,12 +66,7 @@ class Dense:
         self._last_input = None
         self._last_z = None
     def forward(self, inputs):
-        """
-        Calcula la salida de la capa.
-        1. Multiplica las entradas por los pesos.
-        2. Suma el sesgo a cada fila.
-        3. Aplica la función de activación.
-        """
+        """Calcula la salida de la capa."""
         _validate_tensor(inputs, "inputs")
         if inputs.ndim != 2:
             raise ValueError("La entrada debe ser una matriz 2D.")
@@ -83,42 +78,31 @@ class Dense:
                 f"Se esperaban {self.input_size} entradas por muestra, "
                 f"pero se recibieron {input_size}."
             )
-        # Producto matricial: (batch, input) @ (input, output).
         z = inputs.matmul(self.weights)
-        # Suma manual del sesgo porque Tensor no implementa broadcasting.
-        values = []
-        for row in range(batch_size):
-            for column in range(self.output_size):
-                position = row * self.output_size + column
-                values.append(
-                    z.data[position] + self.bias.data[column]
-                )
+        backend = _get_backend()
+        if backend is not None:
+            values = (
+                z.data.reshape(batch_size, self.output_size)
+                + self.bias.data.reshape(1, self.output_size)
+            )
+        else:
+            values = [
+                z.data[row * self.output_size + column] + self.bias.data[column]
+                for row in range(batch_size)
+                for column in range(self.output_size)
+            ]
         z = Tensor(values, shape=(batch_size, self.output_size))
-        # Guardamos los datos necesarios para backward.
         self._last_input = inputs
         self._last_z = z
         if self.activation == "none":
             return z
         return apply_activation(self.activation, z)
-    def backward(self, output_gradients):
-        """
-        Propaga el gradiente hacia atrás.
-        Calcula:
-            dZ = dSalida * derivada(activación)
-            dW = entrada.T @ dZ
-            db = suma de dZ por columna
-            dEntrada = dZ @ pesos.T
-        Devuelve el gradiente que corresponde a la capa anterior.
-        """
+    def backward(self, output_gradients, accumulate=False):
+        """Propaga los gradientes hacia atrás."""
         _validate_tensor(output_gradients, "output_gradients")
         if self._last_input is None or self._last_z is None:
-            raise RuntimeError(
-                "Debes ejecutar forward antes de backward."
-            )
-        expected_shape = (
-            self._last_input.shape[0],
-            self.output_size,
-        )
+            raise RuntimeError("Debes ejecutar forward antes de backward.")
+        expected_shape = (self._last_input.shape[0], self.output_size)
         if output_gradients.shape != expected_shape:
             raise ValueError(
                 f"Se esperaba un gradiente con forma {expected_shape}, "
@@ -131,27 +115,33 @@ class Dense:
                 self.activation,
                 self._last_z,
             )
-        # Regla de la cadena.
         dz = output_gradients * activation_gradients
-        # Gradiente de los pesos.
-        self.weight_gradients = (
-            self._last_input.transpose().matmul(dz)
-        )
-        # Gradiente de los sesgos: suma de cada columna.
+        weight_gradients = self._last_input.transpose().matmul(dz)
         batch_size = dz.shape[0]
-        bias_values = []
-        for column in range(self.output_size):
-            total = 0.0
-            for row in range(batch_size):
-                total += dz.data[row * self.output_size + column]
-            bias_values.append(total)
-        self.bias_gradients = Tensor(
-            bias_values,
-            shape=(self.output_size,),
-        )
-        # Gradiente que debe recibir la capa anterior.
-        input_gradients = dz.matmul(self.weights.transpose())
-        return input_gradients
+        backend = _get_backend()
+        if backend is not None:
+            bias_gradients = Tensor(
+                backend.sum(
+                    dz.data.reshape(batch_size, self.output_size),
+                    axis=0,
+                ),
+                shape=(self.output_size,),
+            )
+        else:
+            bias_values = [
+                sum(
+                    dz.data[row * self.output_size + column]
+                    for row in range(batch_size)
+                )
+                for column in range(self.output_size)
+            ]
+            bias_gradients = Tensor(bias_values, shape=(self.output_size,))
+        if accumulate and self.weight_gradients is not None:
+            weight_gradients = self.weight_gradients + weight_gradients
+            bias_gradients = self.bias_gradients + bias_gradients
+        self.weight_gradients = weight_gradients
+        self.bias_gradients = bias_gradients
+        return dz.matmul(self.weights.transpose())
     def apply_gradients(self, weight_optimizer, bias_optimizer):
         """
         Actualiza pesos y sesgos usando dos optimizadores independientes.

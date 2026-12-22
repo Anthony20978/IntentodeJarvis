@@ -22,6 +22,28 @@ DATA_DIR = Path(
 # Base de datos
 DATABASE_PATH = DATA_DIR / "jarvis.db"
 # Versión
-VERSION = "0.3.6"
+VERSION = "0.3.8"
 # Idioma configurable
 DEFAULT_LANGUAGE = os.getenv("JARVIS_LANGUAGE", "es").strip() or "es"
+# Configuración de hardware
+AI_DEVICE = os.getenv("JARVIS_AI_DEVICE", "auto").strip().lower() or "auto"
+AI_DEVICE_OPTIONS = (
+    "auto",
+    "cpu",
+    "cuda",
+    "rocm",
+    "xpu",
+    "mps",
+    "directml",
+)
+if AI_DEVICE not in AI_DEVICE_OPTIONS:
+    raise ValueError(
+        f"JARVIS_AI_DEVICE debe ser uno de: {', '.join(AI_DEVICE_OPTIONS)}."
+    )
+# Precisión numérica del entrenamiento
+AI_PRECISION = os.getenv("JARVIS_AI_PRECISION", "float32").strip().lower() or "float32"
+AI_PRECISION_OPTIONS = ("float32", "float64")
+if AI_PRECISION not in AI_PRECISION_OPTIONS:
+    raise ValueError(
+        f"JARVIS_AI_PRECISION debe ser uno de: {', '.join(AI_PRECISION_OPTIONS)}."
+    )

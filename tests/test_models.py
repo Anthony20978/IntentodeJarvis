@@ -95,12 +95,12 @@ class TestSequential(unittest.TestCase):
         inputs = Tensor([1, 2], shape=(1, 2))
         targets = Tensor([1], shape=(1, 1))
         previous_weights = [
-            layer.weights.data.copy()
+            layer.weights.to_list()
             for layer in model.layers
         ]
         model.evaluate(inputs, targets)
         for layer, previous in zip(model.layers, previous_weights):
-            self.assertEqual(layer.weights.data, previous)
+            self.assertEqual(layer.weights.to_list(), previous)
     def test_cross_entropy_model(self):
         model = Sequential([
             Dense(2, 3, activation="relu", seed=1),
@@ -176,12 +176,12 @@ class TestSequential(unittest.TestCase):
         restored.layers[0].bias = Tensor.ones((3,))
         restored.load_state_dict(state)
         self.assertEqual(
-            restored.layers[0].weights.data,
-            original.layers[0].weights.data,
+            restored.layers[0].weights.to_list(),
+            original.layers[0].weights.to_list(),
         )
         self.assertEqual(
-            restored.layers[0].bias.data,
-            original.layers[0].bias.data,
+            restored.layers[0].bias.to_list(),
+            original.layers[0].bias.to_list(),
         )
     def test_load_invalid_state(self):
         model = self.create_model()

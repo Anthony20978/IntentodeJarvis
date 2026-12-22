@@ -1,99 +1,131 @@
-# JARVIS FUNCIONAL
+# JARVIS
 
 ## Propósito
 
 JARVIS es un proyecto de asistente personal desarrollado principalmente en Python. Su objetivo es construir progresivamente una inteligencia artificial propia, capaz de comprender instrucciones, analizar información, aprender y ejecutar tareas mediante sus capacidades internas.
 
-Uno de los objetivos del proyecto es permitir que el usuario pueda crear, entrenar, administrar y ejecutar redes neuronales sencillas mediante instrucciones de diálogo.
-Se busca que jarvis sea capaz de pensar, mantener conversaciones, programar herramientas externas, con confirmación, mejorarse con una herramienta que el mismo programe a partir de lenguaje natural, o gestionar varias redes neuronales.
+Entre sus objetivos se encuentran:
+- Mantener conversaciones y comprender instrucciones en lenguaje natural.
+- Analizar información y desarrollar mecanismos propios de razonamiento.
+- Crear, entrenar, administrar y ejecutar redes neuronales.
+- Programar e incorporar nuevas herramientas mediante instrucciones de lenguaje natural, con confirmación cuando sea necesaria.
+- Gestionar diferentes modelos y redes neuronales.
+- Ampliar sus capacidades mediante integraciones modulares.
+- Adaptar su funcionamiento al hardware disponible.
 
-Se debe instalar con el
+JARVIS busca mantener su independencia de servicios externos, permitiendo utilizarlos opcionalmente cuando aporten beneficios.
+
+## Instalación
+
+Desde la raíz del proyecto, ejecuta:
+
 ```powershell
 python -m pip install -e .
 ```
 
 ## Versión
 
-`v0.3.6`
+`v0.3.8`
 
 ## Estado del proyecto
 
 JARVIS se encuentra actualmente en la **Fase 3: Cerebro e inteligencia**.
 
-El sistema cuenta con un núcleo inicial, memoria persistente mediante SQLite y procesamiento básico de comandos. Actualmente dispone de tres comandos principales para interactuar con sus funciones iniciales.
+El proyecto dispone de:
+- Núcleo inicial y procesamiento de comandos.
+- Memoria persistente mediante SQLite.
+- Arquitectura modular de integraciones.
+- Sistema de planificación y ejecución de acciones.
+- Componentes propios para procesamiento del lenguaje.
+- Motor neuronal con operaciones, capas, inferencia y entrenamiento.
+- Arquitectura Transformer experimental.
+- Sistema de detección y selección de dispositivos de procesamiento.
+- Sistema de checkpoints para conservar y recuperar modelos entrenados.
 
-El proyecto incluye una arquitectura modular para el desarrollo de su inteligencia, así como componentes propios para el procesamiento del lenguaje, la comprensión de instrucciones, el razonamiento básico y las redes neuronales.
+La inteligencia conversacional todavía está en desarrollo. Los modelos neuronales actuales son experimentales y requieren mejoras en comprensión, razonamiento, memoria contextual y generación de respuestas.
 
-El motor neuronal implementa una red multicapa básica con inferencia y entrenamiento. Sin embargo, estos componentes todavía no constituyen una inteligencia artificial conversacional completa.
+Actualmente se trabaja en optimizar el procesamiento mediante GPU, reducir las transferencias entre CPU y GPU y mejorar la compatibilidad con diferentes dispositivos.
 
-La estructura de almacenamiento permite mantener los datos independientes de la ubicación del proyecto. Se contempla compatibilidad con Windows, Linux y macOS.
-Estamos implementando la posibilidad de reconocer más de una accion en un solo comando.
-Jarvis cuenta con la capacidad de integrar funciones nuevas a su sistema, que sirve como plugins.
+También se está desarrollando el reconocimiento de múltiples acciones dentro de una misma instrucción.
 
 ## Integraciones
 
-La integraciones sirven como plugins, que se pueden incorporar fácilmente dentro de la carpeta integrations, Jarvis las separa en 2 grupos
+Las integraciones funcionan como plugins que permiten ampliar las capacidades de JARVIS sin modificar directamente el núcleo para cada funcionalidad.
+
+Se dividen en dos grupos.
 
 ### Integraciones elementales
 
-Son las que se implementan dentro del codigo fuente de Jarvis, están planeadas para ser solamente el siguiente grupo:
+Son funcionalidades implementadas directamente dentro del código fuente de JARVIS.
 
-- Recuerda: Guarda un dato, utiliza una clave y el dato
-- Recupera: Utiliza la clave para guardar el dato
-- help: Da la lista de integraciones elementales
-- save_plan: Se hace dando el comando G en la confirmación del plan, pide un nombre para el guardado
-- edit_plan: Toma el nombre del plan y deja editar parametros a voluntad
-- delete_plan: Toma el nombre del plan y lo borra de la memoria
-- execute_plan: executa un plan que está guardado.
-- ver planes: Muestra los planes guardados
-- ver grupos: Muestra los grupos disponibles.
-- crear grupo `nombre`: Crea un grupo nuevo.
-- eliminar grupo `nombre o ID`: Elimina un grupo vacío.
-- configurar grupo `nombre o ID` trabajadores `n`: Cambia la cantidad de trabajadores.
-- ver tareas `nombre o ID`: Muestra las tareas de un grupo.
-- cancelar tarea `task_id`: Cancela una tarea que todavía no comenzó.
-- clear: Limpia la pantalla de la terminal.
-- see_integrations: Muestra las integraciones secundarias y sus datos
-- salir: Cierra a Jarvis.
+- `recuerda`: almacena un dato utilizando una clave y un valor.
+- `recupera`: obtiene un dato almacenado mediante su clave.
+- `help`: muestra las integraciones elementales disponibles.
+- `save_plan`: guarda un plan mediante la opción `G` durante su confirmación y solicita un nombre.
+- `edit_plan`: permite modificar los parámetros de un plan guardado.
+- `delete_plan`: elimina un plan almacenado.
+- `execute_plan`: ejecuta un plan guardado.
+- `ver planes`: muestra los planes disponibles.
+- `ver grupos`: muestra los grupos existentes.
+- `crear grupo nombre`: crea un grupo nuevo.
+- `eliminar grupo nombre o ID`: elimina un grupo vacío.
+- `configurar grupo nombre o ID trabajadores n`: modifica la cantidad de trabajadores de un grupo.
+- `ver tareas nombre o ID`: muestra las tareas de un grupo.
+- `cancelar tarea task_id`: cancela una tarea que todavía no ha comenzado.
+- `clear`: limpia la terminal.
+- `see_integrations`: muestra las integraciones secundarias y sus datos.
+- `salir`: cierra JARVIS.
 
 ### Integraciones secundarias
 
-Son implementables en la carpeta integrations, están planeados para ser faciles de modificar y agregar, la forma de implementarles en el readme de la carpeta integrations.
+Son funcionalidades implementables dentro de la carpeta `src/jarvis/ai/integrations/`.
+
+Su arquitectura está diseñada para facilitar la creación, modificación y administración de nuevas capacidades sin alterar directamente el núcleo del sistema.
+
+Las instrucciones para desarrollar nuevas integraciones se encuentran en la documentación de dicha carpeta.
 
 ### Tipos de datos de integraciones
 
-Cada integración podrá registrar y administrar sus propios tipos de datos mediante `DataTypeManager`.
+Cada integración puede registrar y administrar sus propios tipos de datos mediante `DataTypeManager`.
 
-- Los tipos se identificarán por cuenta, integración y nombre.
-- Dos integraciones podrán usar el mismo nombre sin entrar en conflicto.
-- Cada integración podrá renombrar sus tipos sin perder los datos almacenados.
-- Una integración no podrá modificar ni eliminar los tipos pertenecientes a otra.
+Características:
+- Los tipos se identifican mediante cuenta, integración y nombre.
+- Diferentes integraciones pueden utilizar el mismo nombre sin generar conflictos.
+- Cada integración puede renombrar sus tipos sin perder los datos almacenados.
+- Una integración no puede modificar ni eliminar los tipos pertenecientes a otra.
 
 ## Memoria persistente
 
-La memoria inicial utiliza SQLite para almacenar información mediante una tabla con la siguiente estructura:
+JARVIS utiliza SQLite para almacenar información de manera persistente.
+Dichas tablas SQLite usa los apoyos de la libreria de Jarvis  `DataTypeManager`  
 
-| Campo | Tipo | Uso |
-|---|---|---|
-| ID | INTEGER AUTOINCREMENT | Identificador único y orden de los registros. |
-| Key | TEXT UNIQUE | Clave utilizada para identificar un dato. |
-| Value | TEXT | Información almacenada como texto. |
+### Tabla de memoria
 
-| Campo | Tipo | Uso |
+| Campo | Tipo | Descripción |
 |---|---|---|
-| id | INTEGER AUTOINCREMENT | Identificador único y orden de los registros. |
-| name | TEXT UNIQUE | Nombre utilizado para identificar el plan. |
-| actions | TEXT | Acciones del plan codificadas en formato JSON. |
+| id | INTEGER AUTOINCREMENT | Identificador único del registro. |
+| key | TEXT UNIQUE | Clave utilizada para identificar el dato. |
+| value | TEXT | Información almacenada como texto. |
+
+>Esta tabla es un prototipo inicial que puede ser cambiado en un futuro
+
+### Tabla de planes
+
+| Campo | Tipo | Descripción |
+|---|---|---|
+| id | INTEGER AUTOINCREMENT | Identificador único del plan. |
+| name | TEXT UNIQUE | Nombre del plan. |
+| actions | TEXT | Acciones codificadas en formato JSON. |
 | parameters | TEXT | Parámetros necesarios para ejecutar las acciones. |
-| requires_confirmation | INTEGER | Indica si el plan requiere confirmación (0 o 1). |
-| created_at | TEXT | Fecha y hora de creación del plan. |
-| updated_at | TEXT | Fecha y hora de la última actualización. |
+| requires_confirmation | INTEGER | Indica si necesita confirmación (0 o 1). |
+| created_at | TEXT | Fecha y hora de creación. |
+| updated_at | TEXT | Fecha y hora de última modificación. |
 
-> Esta estructura constituye una implementación inicial. Podrá ampliarse conforme evolucionen las necesidades de memoria de JARVIS.
+Estas estructuras constituyen la implementación inicial de la memoria y podrán ampliarse conforme evolucionen las necesidades del sistema.
 
 ## Estructuras de comunicación
 
-Se utilizan `dataclasses` de Python para establecer formatos estandarizados de comunicación entre los componentes.
+JARVIS utiliza `dataclasses` para establecer formatos estandarizados de comunicación entre sus componentes.
 
 ### `InputData` — Entrada
 
@@ -108,19 +140,19 @@ Se utilizan `dataclasses` de Python para establecer formatos estandarizados de c
 - `confidence`: nivel de confianza estimado (`float`).
 - `understood`: indica si la instrucción fue comprendida (`bool`).
 
-### ### `AnalysisBatch` — Análisis
+### `AnalysisBatch` — Análisis múltiple
 
-- `results`: una lista con todas las intenciones de una tarea, que puede ser compuesta (`list[AnalysisResult]`).
+- `results`: lista de resultados de análisis correspondientes a las intenciones identificadas (`list[AnalysisResult]`).
 
 ### `Action` — Acción individual
 
-- `name`: Nombre de la accion (`list[Action]`).
-- `parameters`: Parametros necesarios para la acción. (`dict`).
+- `name`: nombre de la acción (`str`).
+- `parameters`: parámetros necesarios para ejecutarla (`dict`).
 
 ### `ActionPlan` — Plan de acción
 
 - `actions`: acciones propuestas (`list[Action]`).
-- `parameters`: Parametros necesarios para el plan. (`dict`).
+- `parameters`: parámetros necesarios para el plan (`dict`).
 - `requires_confirmation`: indica si se necesita autorización (`bool`).
 - `reason`: justificación del plan (`str`).
 
@@ -130,36 +162,29 @@ Se utilizan `dataclasses` de Python para establecer formatos estandarizados de c
 - `output`: resultado obtenido (`str`).
 - `error`: información del error, si existe (`str | None`).
 
-### `IntegrationParameter` — Parámetro de una integración
+### `IntegrationParameter` — Parámetro de integración
 
 - `name`: nombre del parámetro (`str`).
-- `description`: descripción de la función del parámetro (`str`).
+- `description`: descripción de su función (`str`).
 - `type`: tipo de dato esperado (`type`).
-- `required`: indica si el parámetro es obligatorio (`bool`).
+- `required`: indica si es obligatorio (`bool`).
 
-### `IntegrationDefinition` — Definición de una integración
+### `IntegrationDefinition` — Definición de integración
 
-- `name`: nombre de la acción que ejecuta la integración (`str`).
-- `description`: descripción de la funcionalidad de la integración (`str`).
+- `name`: nombre de la acción ejecutada por la integración (`str`).
+- `description`: descripción de su funcionalidad (`str`).
 - `version`: versión de la integración (`str`).
-- `parameters`: lista de parámetros que necesita la integración (`list[IntegrationParameter]`).
+- `parameters`: parámetros necesarios (`list[IntegrationParameter]`).
 - `handler`: función encargada de ejecutar la acción (`Callable[[dict], str]`).
-- `visible`: define si es visto por el comando see_integrations (`bool`) (sigue siendo ejecutable).
+- `visible`: determina si aparece en el comando `see_integrations` (`bool`). Su visibilidad no determina si puede ejecutarse.
 
 Estas estructuras permiten mantener una comunicación consistente, facilitar las pruebas y reducir las dependencias entre componentes.
-
-## Organización de archivos
-
-<p align="center">
-  <img src="estructura.svg" alt="Árbol de archivos de JARVIS" width="100%">
-</p>
-
-> El proyecto continúa en una fase temprana de desarrollo. Su estructura y funcionalidades evolucionarán conforme avance su construcción.
 
 ## Hoja de ruta
 
 ### Fase 1 — Núcleo inicial
-<sub>Completada</sub>
+
+**Estado: Completada**
 
 - Estructura inicial del proyecto.
 - Detección del sistema y hardware.
@@ -168,7 +193,8 @@ Estas estructuras permiten mantener una comunicación consistente, facilitar las
 - Pruebas automatizadas.
 
 ### Fase 2 — Portabilidad y configuración
-<sub>Completada</sub>
+
+**Estado: Completada**
 
 - Almacenamiento adecuado para cada sistema operativo.
 - Configuración centralizada.
@@ -176,17 +202,19 @@ Estas estructuras permiten mantener una comunicación consistente, facilitar las
 - Preparación para Windows y Linux.
 
 ### Fase 3 — Cerebro e inteligencia
-<sub>En desarrollo</sub>
+
+**Estado: En desarrollo**
 
 - Desarrollo de una inteligencia artificial propia.
 - Selección de capacidades según el hardware disponible.
 - Comprensión de instrucciones y razonamiento.
 - Funcionamiento local y sin conexión siempre que sea posible.
 
-Esta fase se divide en subfases para desarrollar y evaluar cada componente de manera independiente.
+Esta fase se divide en las siguientes subfases:
 
 #### 3.1. Arquitectura de inteligencia
-<sub>Completada</sub>
+
+**Estado: Completada**
 
 - Diseñar la estructura interna del cerebro de JARVIS.
 - Definir los componentes y su comunicación.
@@ -203,18 +231,22 @@ Esta fase se divide en subfases para desarrollar y evaluar cada componente de ma
 - Reconocer las intenciones del usuario.
 - Identificar entidades, parámetros y contexto.
 - Relacionar instrucciones con las capacidades de JARVIS.
+- Reconocer múltiples intenciones dentro de una misma instrucción.
 
 #### 3.4. Motor neuronal propio
 
 - Desarrollar las bases de una red neuronal desde cero.
 - Implementar operaciones, capas y funciones de activación.
-- Crear un sistema propio de inferencia.
+- Crear sistemas propios de inferencia.
+- Desarrollar arquitecturas neuronales ampliables.
 
 #### 3.5. Entrenamiento y aprendizaje
 
 - Implementar algoritmos propios de entrenamiento.
-- Crear y entrenar modelos pequeños especializados.
+- Crear y preparar conjuntos de datos.
+- Entrenar modelos pequeños especializados.
 - Evaluar resultados y mejorar los modelos mediante entrenamiento controlado.
+- Implementar sistemas de guardado y recuperación de checkpoints.
 
 #### 3.6. Memoria contextual
 
@@ -245,6 +277,9 @@ Esta fase se divide en subfases para desarrollar y evaluar cada componente de ma
 #### 3.10. Optimización y evaluación
 
 - Optimizar el rendimiento y consumo de recursos.
+- Reducir transferencias innecesarias entre CPU y GPU.
+- Mantener parámetros, gradientes y estados del optimizador en el dispositivo de procesamiento.
+- Mejorar la utilización de memoria y procesamiento paralelo.
 - Evaluar precisión, velocidad y calidad de respuestas.
 - Mejorar la compatibilidad con diferentes dispositivos.
 - Realizar pruebas de funcionamiento sin conexión.
@@ -306,17 +341,6 @@ Esta fase se divide en subfases para desarrollar y evaluar cada componente de ma
 - Instaladores y distribución gratuita.
 - Documentación final.
 
-## Principios del proyecto
-
-- **Gratuito:** sin servicios de pago obligatorios ni suscripciones necesarias.
-- **Local primero:** las funciones esenciales deben trabajar sin Internet siempre que sea posible.
-- **Python como lenguaje principal:** dependencias externas únicamente cuando aporten un beneficio justificado.
-- **Adaptable:** ajustar las capacidades al hardware disponible.
-- **Portable:** evitar depender de una computadora o sistema operativo específico.
-- **Privacidad:** los datos personales permanecen bajo el control del usuario.
-- **Modular:** cada capacidad debe poder mantenerse, sustituirse o desactivarse independientemente.
-- **Código limpio:** priorizar soluciones sencillas, eficientes y fáciles de mantener.
-
 ## Diseño de inteligencia artificial
 
 ### Objetivo
@@ -356,6 +380,7 @@ El sistema será independiente de modelos y servicios externos, aunque permitir�
 - Entrenamiento de modelos especializados.
 - Evaluación de precisión y rendimiento.
 - Mejora de modelos mediante entrenamiento controlado.
+- Administración de parámetros y checkpoints.
 
 ### 5. Memoria y contexto
 
@@ -401,32 +426,35 @@ El aprendizaje de los modelos será controlado y evaluado. La memoria de JARVIS 
 
 El proyecto utiliza la biblioteca `unittest` de Python para realizar pruebas automatizadas de sus componentes.
 
-Para ejecutar todas las pruebas desde la raíz del proyecto, utiliza el siguiente comando en PowerShell:
+Para ejecutar todas las pruebas desde la raíz del proyecto, utiliza PowerShell:
 
 ```powershell
 python -m unittest discover -s . -v
 ```
-o bien el atajo de jarvis
+
+También se puede utilizar el comando:
+
 ```powershell
 test_jarvis
 ```
 
-Las pruebas permiten verificar el funcionamiento de los componentes, detectar errores y comprobar que las modificaciones no afecten funcionalidades existentes. Se incorporarán nuevas pruebas conforme avance el desarrollo.
+Las pruebas permiten verificar el funcionamiento de los componentes, detectar errores y comprobar que las modificaciones no afecten las funcionalidades existentes.
 
-> La cantidad indicada corresponde a las pruebas documentadas; su estado de ejecución debe verificarse mediante el comando anterior.
+Se incorporarán nuevas pruebas conforme avance el desarrollo.
+
+## Principios del proyecto
+
+- **Gratuito:** sin servicios de pago obligatorios ni suscripciones necesarias.
+- **Local primero:** las funciones esenciales deben trabajar sin Internet siempre que sea posible.
+- **Python como lenguaje principal:** dependencias externas únicamente cuando aporten un beneficio justificado.
+- **Adaptable:** ajustar las capacidades al hardware disponible.
+- **Portable:** evitar depender de una computadora o sistema operativo específico.
+- **Privacidad:** los datos personales permanecen bajo el control del usuario.
+- **Modular:** cada capacidad debe poder mantenerse, sustituirse o desactivarse independientemente.
+- **Código limpio:** priorizar soluciones sencillas, eficientes y fáciles de mantener.
 
 ---
 
 Proyecto iniciado con fines principalmente educativos, de investigación y desarrollo.
 
----
-
-Feliz navidad y prospero año nuevo
-
----
-
-145450
-
----
-
-> el comitt actual lleva record a más archivos modificados
+**JARVIS — Construyendo inteligencia propia, paso a paso.**

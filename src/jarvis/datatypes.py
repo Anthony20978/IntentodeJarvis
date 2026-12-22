@@ -521,6 +521,8 @@ class DataTypeManager:
         integration: str | None = None,
     ) -> dict:
         """Obtiene los metadatos de un tipo por nombre e integración."""
+        if integration is None:
+            integration = self.integration
         self._validate_identifier(name)
         integration = self._normalize_integration(integration)
         row = self._ensure_open().execute(

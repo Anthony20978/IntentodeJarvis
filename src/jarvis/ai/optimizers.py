@@ -1,5 +1,5 @@
 import math
-from jarvis.ai.tensor import Tensor
+from jarvis.ai.tensor import Tensor, _get_backend
 def _validate_parameters(parameters, gradients):
     if not isinstance(parameters, Tensor):
         raise TypeError("parameters debe ser un Tensor.")
@@ -17,6 +17,13 @@ def _validate_learning_rate(learning_rate):
         or learning_rate <= 0
     ):
         raise ValueError("learning_rate debe ser un número positivo y finito.")
+def _sqrt(tensor):
+    backend = _get_backend()
+    if backend is not None:
+        if hasattr(backend, "sqrt"):
+            return Tensor(backend.sqrt(tensor.data), tensor.shape)
+        raise RuntimeError("El backend activo no admite operaciones sqrt.")
+    return tensor.map(math.sqrt)
 class SGD:
     """Optimizador de descenso de gradiente estocástico."""
     def __init__(self, learning_rate=0.01):
@@ -25,13 +32,7 @@ class SGD:
     def update(self, parameters, gradients):
         """Actualiza los parámetros utilizando sus gradientes."""
         _validate_parameters(parameters, gradients)
-        return Tensor(
-            [
-                parameter - self.learning_rate * gradient
-                for parameter, gradient in zip(parameters.data, gradients.data)
-            ],
-            parameters.shape
-        )
+        return parameters - self.learning_rate * gradients
 class Momentum:
     """Optimizador SGD con acumulación de velocidad."""
     def __init__(self, learning_rate=0.01, momentum=0.9):
@@ -53,20 +54,8 @@ class Momentum:
             self.velocity = Tensor.zeros(parameters.shape)
         elif self.velocity.shape != parameters.shape:
             raise ValueError("La forma de los parámetros cambió durante el entrenamiento.")
-        self.velocity = Tensor(
-            [
-                self.momentum * velocity + gradient
-                for velocity, gradient in zip(self.velocity.data, gradients.data)
-            ],
-            parameters.shape
-        )
-        return Tensor(
-            [
-                parameter - self.learning_rate * velocity
-                for parameter, velocity in zip(parameters.data, self.velocity.data)
-            ],
-            parameters.shape
-        )
+        self.velocity = self.momentum * self.velocity + gradients
+        return parameters - self.learning_rate * self.velocity
 class Adam:
     """Optimizador adaptativo Adam."""
     def __init__(
@@ -111,36 +100,19 @@ class Adam:
         ):
             raise ValueError("La forma de los parámetros cambió durante el entrenamiento.")
         self.step_count += 1
-        self.first_moment = Tensor(
-            [
-                self.beta1 * old + (1.0 - self.beta1) * gradient
-                for old, gradient in zip(self.first_moment.data, gradients.data)
-            ],
-            parameters.shape
+        self.first_moment = (
+            self.beta1 * self.first_moment
+            + (1.0 - self.beta1) * gradients
         )
-        self.second_moment = Tensor(
-            [
-                self.beta2 * old + (1.0 - self.beta2) * gradient * gradient
-                for old, gradient in zip(self.second_moment.data, gradients.data)
-            ],
-            parameters.shape
+        self.second_moment = (
+            self.beta2 * self.second_moment
+            + (1.0 - self.beta2) * gradients * gradients
         )
-        corrected_first = [
-            value / (1.0 - self.beta1 ** self.step_count)
-            for value in self.first_moment.data
-        ]
-        corrected_second = [
-            value / (1.0 - self.beta2 ** self.step_count)
-            for value in self.second_moment.data
-        ]
-        return Tensor(
-            [
-                parameter - self.learning_rate * first / (math.sqrt(second) + self.epsilon)
-                for parameter, first, second in zip(
-                    parameters.data,
-                    corrected_first,
-                    corrected_second
-                )
-            ],
-            parameters.shape
+        corrected_first = self.first_moment / (
+            1.0 - self.beta1 ** self.step_count
         )
+        corrected_second = self.second_moment / (
+            1.0 - self.beta2 ** self.step_count
+        )
+        denominator = _sqrt(corrected_second) + self.epsilon
+        return parameters - self.learning_rate * corrected_first / denominator
